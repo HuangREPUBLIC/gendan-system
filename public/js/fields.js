@@ -132,7 +132,8 @@ Object.assign(A, {
 
   collectScalars(section, into) {
     for (const f of scalarFields(section)) {
-      if (f.type === "image") { into[f.k] = photoDraft.img || []; continue; }
+      // 款式图选择框开着(photoDraft.img 有值)才带上，否则只存「二、生产明细」会把款式图清空
+      if (f.type === "image") { if (photoDraft.img) into[f.k] = photoDraft.img; continue; }
       const v = readFieldInput(f, "nf-" + f.k);
       if (v !== undefined) into[f.k] = v;
     }

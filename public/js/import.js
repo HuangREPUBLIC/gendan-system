@@ -22,7 +22,7 @@ function importPreviewHtml() {
       <summary class="imp-head"><span class="imp-no num">${i + 1}</span>
         <span class="imp-title">${esc(r.values.styleNo || "")} ${esc(r.values.styleName || "")}</span>
         ${w.length ? `<span class="tag warn">${w.length} 处待确认</span>` : ""}
-        ${n > 1 ? `<button type="button" class="act-btn danger" onclick="event.preventDefault();A.removeImportRow(${i})">移除</button>` : ""}</summary>
+        ${n > 1 ? `<button type="button" class="act-btn" onclick="event.preventDefault();A.removeImportRow(${i})">移除</button>` : ""}</summary>
       ${w.length ? `<ul class="imp-warns">${w.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
       <label class="field"><span>订单季节</span>${seasonSelectHtml(r.season, "imp" + i + "-")}</label>
       <label class="field"><span>款式图</span>${photoPicker("imp" + i + "-img")}</label>

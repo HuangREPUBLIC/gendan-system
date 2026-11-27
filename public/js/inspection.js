@@ -10,16 +10,16 @@ function inspItemHtml(o, g, it, canInsp) {
     <div style="margin-top:4px"><span class="lbl f2">整改情况</span>${it.fix ? esc(it.fix)
         : `<span style="color:var(--ink-2)">待整改${canInsp ? "" : `（${fixHint}）`}</span>`}
       ${canInsp ? `<button type="button" class="act-btn" style="margin-left:6px" onclick="A.editInspFix('${o.id}','${g.id}','${it.id}')">${it.fix ? "改" : "填写"}</button>` : ""}</div>
-    ${(it.notes || []).length ? it.notes.map(n => `<div style="margin-top:4px;font-size:12.5px;color:var(--ink-2)">补充说明（${esc(n.byName)} · ${fmtT(n.t)}）：${esc(n.text)}</div>`).join("") : ""}
+    ${(it.notes || []).length ? it.notes.map(n => `<div style="margin-top:4px;font-size:var(--fs-cap);color:var(--ink-2)">补充说明（${esc(n.byName)} · ${fmtT(n.t)}）：${esc(n.text)}</div>`).join("") : ""}
     ${canInsp ? `<button type="button" class="act-btn ghost" style="margin-top:6px" onclick="A.addInspNote('${o.id}','${g.id}','${it.id}')">＋ 补充说明</button>` : ""}
   </div>`;
 }
 function inspBatchHtml(o, g, canInsp) {
   return `<div class="insp-day">
-    <div class="lf-head"><span style="font-weight:400;color:var(--ink-2);font-size:12.5px">${esc(g.byName)} · <span class="num">${fmtT(g.t)}</span></span>
+    <div class="lf-head"><span style="font-weight:400;color:var(--ink-2);font-size:var(--fs-cap)">${esc(g.byName)} · <span class="num">${fmtT(g.t)}</span></span>
       ${canTouchEntry(o, g) ? `<span class="act-row right">
         <button type="button" class="act-btn" onclick="A.editInspPhotos('${o.id}','${g.id}')">改照片</button>
-        <button type="button" class="act-btn danger" onclick="A.delInsp('${o.id}','${g.id}')">删除</button></span>` : ""}</div>
+        <button type="button" class="act-btn" onclick="A.delInsp('${o.id}','${g.id}')">删除</button></span>` : ""}</div>
     ${g.items.map(it => inspItemHtml(o, g, it, canInsp)).join("")}${photoGallery(g.photos)}</div>`;
 }
 
@@ -40,7 +40,7 @@ Object.assign(A, {
     const problems = [...document.querySelectorAll(".insp-p")].map(t => t.value.trim()).filter(Boolean);
     const photos = photoDraft.insp || [];
     if (!problems.length && !photos.length) return toast("请至少填写一条发现的问题或加照片");
-    await run(() => api("POST", `/orders/${oid}/inspections`, { problems, photos }).then(() => { delete photoDraft.insp; }), "验货记录已保存");
+    await run(() => api("POST", `/orders/${oid}/inspections`, { problems, photos }).then(r => { delete photoDraft.insp; return r; }), "验货记录已保存");
   },
   editInspPhotos(oid, gid) {
     const o = state.orders.find(x => x.id === oid);

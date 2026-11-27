@@ -73,7 +73,8 @@ Object.assign(A, {
       const r = await api("GET", "/notifications/unread-count");
       const changed = r.total !== state.notifs.unread;
       state.notifs.unread = r.total;
-      if (changed && document.querySelector(".tabbar")) render();
+      // 正在填写时先不重画(会冲掉没保存的内容)，红点等下次重画再更新
+      if (changed && document.querySelector(".tabbar") && !userIsBusy()) render();
     } catch (e) { }
   },
   async loadNotifs() {

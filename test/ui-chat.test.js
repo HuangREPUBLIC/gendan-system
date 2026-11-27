@@ -259,6 +259,7 @@ async function apiAs(phone, method, p, body) {
     state.orders.forEach(o => {
       Object.values(o.logs || {}).forEach(list => (list||[]).forEach(e => e.t = Date.now() - 8*24*60*60*1000));
       (o.subs || []).forEach(s => (s.log||[]).forEach(e => e.t = Date.now() - 8*24*60*60*1000));
+      (o.mainLog || []).forEach(e => e.t = Date.now() - 8*24*60*60*1000);
     });
   `);
   window.go("orders"); await sleep(200);
@@ -338,6 +339,85 @@ async function apiAs(phone, method, p, body) {
   ok(st().orders.find(x => x.id === o1.id).values.deadline === "2026-09-01", "直接点选交期后立即生效，无需进编辑页/点保存");
   window.go("detail", o1.id); await sleep(300);
   ok(app().includes("2026年9月1日"), "页面上交期显示为新值");
+
+  // ---- 保存订单明细只提交改过的字段：表单开着时别人改了别的字段，不会被这里的旧值盖回去 ----
+  const o2 = st().orders.find(o => o.values.styleNo === "SS27-D031");
+  window.go("detail", o2.id); await sleep(300);
+  A.toggleBasic(); await sleep(150);
+  const qtyNow = String(+o2.values.qty + 100);
+  const otherSave = await apiAs("13833334444", "PATCH", "/orders/" + o2.id, { values: { qty: qtyNow } }); // 林志远(本单业务员)同时改了数量
+  doc.getElementById("nf-desc").value = "UI测试-只改了款式描述";
+  await A.saveBasic(o2.id); await sleep(500);
+  const srvO2 = (await apiAs("13800000000", "GET", "/orders/" + o2.id)).j;
+  ok(otherSave.status === 200 && srvO2.values.qty === qtyNow && srvO2.values.desc === "UI测试-只改了款式描述",
+    "保存订单明细只提交改过的字段：别人同时改的数量不会被旧值盖回去");
+  let patchCalls = 0; const fetch0 = window.fetch;
+  window.fetch = (u, o) => { if (o && o.method === "PATCH") patchCalls++; return fetch0(u, o); };
+  A.toggleBasic(); await sleep(150);
+  await A.saveBasic(o2.id); await sleep(200);
+  window.fetch = fetch0;
+  ok(patchCalls === 0 && !window.eval("editingBasic") && !doc.getElementById("nf-desc"), "什么都没改就点保存：直接收起表单，不发请求");
+
+  // ---- 订单列表：进度格、按最近更新排序、先画 50 单、电脑上的表格视图(用假订单，结果固定) ----
+  const stageTxt = window.eval(`orderStages({ values: {}, logs: { preSample: [{}] }, mainLog: [], subs: [{ log: [{}] }] }).map(s => s.label + (s.done ? "✓" : "")).join()`);
+  ok(stageTxt.startsWith("面料,绣印,产前样✓,裁剪,生产✓,整烫,包装") && stageTxt.endsWith(",发货"), "进度各步顺序同详情页，去掉「进度」两字；加工点有打卡也算「生产」做到了");
+  const zz = [["ZZ-CUT", { deadline: "2026-01-01" }, { fabricProg: [{ t: 1000 }], cutting: [{ t: 2000 }] }],
+    ["ZZ-NEW", {}, { preSample: [{ t: 9000, text: "产前样已寄出" }] }], ["ZZ-NONE", {}, {}], ["ZZ-SHIP", { shipDate: "2026-07-28" }, {}]]
+    .map(([no, values, logs], i) => ({ id: "zz" + i, season: "ZZTEST", createdBy: "", createdAt: 100 + i,
+      values: Object.assign({ styleNo: no }, values), logs, mainLog: [], subs: [], inspections: [], followIssues: [] }));
+  window.eval(`state.orders.push(...${JSON.stringify(zz)})`);
+  window.go("orders"); A.setF("season", "ZZTEST"); await sleep(100);
+  const cardNos = () => [...doc.querySelectorAll(".olist .ocard .o-title")].map(x => x.textContent.match(/ZZ-\w+/)[0]).join();
+  const cardOf = no => [...doc.querySelectorAll(".olist .ocard")].find(c => c.textContent.includes(no));
+  ok(cardNos() === "ZZ-SHIP,ZZ-NONE,ZZ-NEW,ZZ-CUT", "默认还是按创建时间从新到旧");
+  A.setF("sort", "recent"); await sleep(100);
+  ok(cardNos() === "ZZ-NEW,ZZ-CUT,ZZ-SHIP,ZZ-NONE", "按最近更新排：最近有打卡的在最前，没有记录的排后面(彼此仍按创建时间)");
+  ok(!app().includes("已逾期") && !doc.querySelector(".dl"), "交期过了也不显示逾期提醒");
+  const nStages = window.eval(`orderStages(state.orders.find(o => o.id === "zz0")).length`);
+  ok(cardOf("ZZ-CUT").querySelectorAll(".segs i").length === nStages && cardOf("ZZ-CUT").querySelectorAll(".segs i.on").length === 2
+    && cardOf("ZZ-CUT").querySelector(".o-prog").textContent === "裁剪" && cardOf("ZZ-NONE").querySelector(".o-prog").textContent === "未开始"
+    && cardOf("ZZ-SHIP").querySelector(".o-prog").textContent === "已发货", "列表卡片的进度格：每步一格，做到的填色，后面写做到哪一步");
+  ok(cardOf("ZZ-CUT").querySelector(".o-title").textContent.trim() === "ZZTESTZZ-CUT" && !!cardOf("ZZ-CUT").querySelector(".o-meta"),
+    "卡片标题只放季节+货号，款式名另起一行(不再把中文词拆开)");
+  ok(doc.querySelectorAll(".dstat").length === 4 && !doc.querySelector(`.dstat[onclick="A.setStatFilter('overdue')"]`), "概览卡片还是 4 张，没有「已逾期」");
+  A.setListView("table"); await sleep(100);
+  ok([...doc.querySelectorAll(".otable th")].map(x => x.textContent).join() === "季节,货号,款式,业务员,下厂员,数量,交期,进度,最新更新"
+    && doc.querySelectorAll(".otable tr.tap").length === 4 && doc.querySelector(".olist").classList.contains("as-table")
+    && window.localStorage.getItem("daka_list_view") === "table", "电脑上可切成表格：列齐全、跟着筛选，选择记在本机");
+  const firstRow = doc.querySelector(".otable tr.tap");
+  ok(firstRow.textContent.includes("ZZ-NEW") && firstRow.textContent.includes("产前样已寄出") && firstRow.querySelector(".o-prog"),
+    "表格也按最近更新排序，显示进度和最新更新");
+  firstRow.click(); await sleep(150);
+  ok(window.eval("route.v") === "detail" && window.eval("route.id") === "zz1", "点表格的一行进订单详情");
+  ok(doc.querySelector(".g-head .h-latest").textContent.startsWith("最近更新：产前样进度 · 产前样已寄出"), "详情抬头显示最近一次更新");
+  const headSteps = [...doc.querySelectorAll(".g-head .step")];
+  ok(headSteps.length === nStages && headSteps.filter(s => s.classList.contains("on")).map(s => s.textContent).join() === "产前样"
+    && doc.querySelector('.g-head .step[aria-current="step"]').textContent === "产前样", "详情抬头的进度步骤：做到的标蓝，做到的最后一步突出");
+  window.go("orders"); A.setListView("card"); await sleep(100);
+  ok(!doc.querySelector(".otable") && window.localStorage.getItem("daka_list_view") === "card", "切回卡片");
+  window.eval(`state.orders.push(...Array.from({ length: 60 }, (_, i) => ({ id: "zzm" + i, season: "ZZMANY", createdBy: "", createdAt: i,
+    values: { styleNo: "ZZM-" + i }, logs: {}, mainLog: [], subs: [], inspections: [], followIssues: [] })))`);
+  A.setF("season", "ZZMANY"); await sleep(100);
+  ok(doc.querySelectorAll(".olist .ocard").length === 50 && app().includes("显示更多（还有 10 单）") && app().includes("共 60 单"),
+    "订单多时先画 50 单，下面有「显示更多」，合计仍按全部");
+  A.showMore(); await sleep(100);
+  ok(doc.querySelectorAll(".olist .ocard").length === 60 && !app().includes("显示更多"), "点「显示更多」再画 50 单");
+  window.eval(`state.orders = state.orders.filter(o => !String(o.id).startsWith("zz")); listLimit = LIST_PAGE; filt.sort = "";`);
+  A.setF("sort", ""); A.setF("season", ""); await sleep(100);
+
+  // ---- 详情页：跳转条、订单明细不重复抬头里的货号款式、去掉一直显示的「一旦填写不可修改」红框 ----
+  window.go("detail", o1.id); await sleep(300);
+  ok([...doc.querySelectorAll(".jumpbar button")].map(b => b.textContent).join() === "明细,生产,验货,小结"
+    && ["g-order", "g-prod", "g-insp", "g-follow"].every(c => app().includes(`A.jumpTo('${c}')`) && doc.querySelector(".page > ." + c)),
+    "详情页有跳转条：明细/生产/验货/小结，对应的板块都在");
+  let jumped = true; try { A.jumpTo("g-prod"); } catch (e) { jumped = false; }
+  ok(jumped, "点跳转条不报错");
+  const infoLabels = [...doc.querySelectorAll(".g-order .row-label")].map(x => x.textContent);
+  ok(!infoLabels.some(t => ["货号", "款式名", "款式"].includes(t)) && infoLabels.includes("数量"), "订单明细不再重复抬头里已有的货号/款式名/款式");
+  A.toggleBasic(); await sleep(150);
+  ok(!!doc.getElementById("nf-styleNo") && !!doc.getElementById("nf-styleName") && !!doc.getElementById("nf-style"), "编辑订单明细时货号/款式名/款式照样能改");
+  A.toggleBasic(); await sleep(150);
+  ok(!app().includes("一旦填写") && !app().includes("不可以再次修改"), "去掉一直显示的「一旦填写不可以再次修改」红框(填之前的确认框里照样会说)");
 
   // 动态加工点：新增(只填名字) -> 改名 -> 打卡(要求填工序/人数/预计下车时间，跟本厂一致)
   await A.addSubPrompt(o1.id); await sleep(100);

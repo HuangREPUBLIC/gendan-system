@@ -20,6 +20,13 @@ async function call(m,p,t,b){const h={"Content-Type":"application/json"};if(t)h.
   ok((await call("PATCH","/users/"+wang.id,aT,{role:rk})).status===200,"把员工改成自定义职位");
   const wT=(await call("POST","/login",null,{phone:"13855556666",password:"123456"})).j.token;
   ok((await call("POST","/orders",wT,{season:"SS2027",values:{styleNo:"ROLE-1"}})).status===200,"自定义职位继承业务员权限(可建单)");
+  // 业务员模板的自定义职位：建单、导入没填业务员时自动带上自己
+  const ro2=(await call("POST","/orders",wT,{season:"SS2027",values:{styleNo:"ROLE-2"}})).j;
+  ok(ro2.values.sales===wang.id,"业务员模板的自定义职位建单自动带上自己当业务员");
+  await call("POST","/orders/import",wT,{orders:[{season:"SS2027",values:{styleNo:"ROLE-IMP"}}]});
+  const roImp=(await call("GET","/orders",aT)).j.find(o=>o.values.styleNo==="ROLE-IMP");
+  ok(roImp&&roImp.values.sales===wang.id,"业务员模板的自定义职位导入订单也自动带上自己当业务员");
+  for(const x of [ro2,roImp]) if(x) await call("DELETE","/orders/"+x.id,aT);
   ok((await call("DELETE","/roles/"+rk,aT)).status===400,"职位使用中不可删除");
   await call("PATCH","/users/"+wang.id,aT,{role:"follower"});
   ok((await call("DELETE","/roles/"+rk,aT)).status===200,"无人使用后可删除职位");
@@ -89,6 +96,14 @@ async function call(m,p,t,b){const h={"Content-Type":"application/json"};if(t)h.
   ok((await call("POST", "/chat/with/" + chen.id, aT, {})).status === 400, "既无文字又无附件被拒");
   const dl = await fetch(BASE.replace("/api", "") + up.j.url);
   ok(dl.status === 200, "附件可以下载");
+  // 附件只认本系统上传的文件，只存 4 项：原样存的话 url 里的引号能往对方聊天页里塞脚本
+  const sendAtt = attachment => call("POST", "/chat/with/" + chen.id, aT, { attachment });
+  ok((await sendAtt({ ...up.j, url: up.j.url + "' onerror='alert(1)" })).status === 400, "附件 url 带引号被拒绝");
+  ok((await sendAtt({ ...up.j, url: "https://evil.example/x.png" })).status === 400, "不是本系统上传的附件被拒绝");
+  ok((await sendAtt({ ...up.j, onload: "alert(1)" })).status === 200, "正常附件带了多余字段照样能发");
+  const storedAtt = (await call("GET", "/chat/with/" + chen.id, aT)).j.messages.pop().attachment;
+  ok(Object.keys(storedAtt).sort().join() === "isImage,name,size,url" && storedAtt.url === up.j.url && storedAtt.name === up.j.name
+    && storedAtt.size === up.j.size && storedAtt.isImage === true, "附件只存 url/name/size/isImage 四项");
 
   // ---- 导入：直接读 Excel / GBK 编码的 CSV ----
   const XLSX = require("xlsx");
@@ -127,6 +142,13 @@ async function call(m,p,t,b){const h={"Content-Type":"application/json"};if(t)h.
   ok(ix.j.rows[0].includes("货号") && ix.j.rows[1].includes("IMG-001"), "带图片 Excel 的表头和数据正确");
 
   ok((await parseUpload(aT, "x.pdf", Buffer.from("%PDF"), "application/pdf")).status === 400, "不支持的格式被拒绝");
+  // 导入要有新建订单的权限，没权限的连文件都不收
+  const csv = Buffer.from("季节,货号\nSS2027,P-1\n", "utf8");
+  ok((await parseUpload(fT, "p.csv", csv, "text/csv")).status === 200, "能新建订单的下厂员可以导入表格");
+  await call("PATCH", "/roles/follower/perms", aT, { perms: { createOrder: false } });
+  const noPerm = await parseUpload(fT, "p.csv", csv, "text/csv");
+  ok(noPerm.status === 403 && noPerm.j.error === "无权导入订单", "职位关掉新建订单后不能导入表格");
+  await call("PATCH", "/roles/follower/perms", aT, { perms: null });
 
   // 员工打卡记录
   ok((await call("GET","/users/"+chen.id+"/logs",aT)).status===200,"管理员可查员工打卡");

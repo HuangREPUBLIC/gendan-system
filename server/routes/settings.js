@@ -46,12 +46,6 @@ router.post("/fields", A.adminRequired, (req, res) => {
   if (!placeField(fields[section], f, after)) return res.status(400).json({ error: "要放在后面的字段不存在" });
   joinCard(fields[section], f, after);
   setSetting("fields", fields);
-  if (type === "log") {  // 已有订单补上该进度字段
-    db.prepare("SELECT id, data FROM orders").all().forEach(r => {
-      const d = JSON.parse(r.data); d.logs = d.logs || {}; if (!d.logs[f.k]) d.logs[f.k] = [];
-      db.prepare("UPDATE orders SET data=? WHERE id=?").run(JSON.stringify(d), r.id);
-    });
-  }
   res.json(fields);
 });
 

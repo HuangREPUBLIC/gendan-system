@@ -18,7 +18,7 @@ function vNew() {
     <div class="group-title">生产安排（指定负责打卡的下厂员）</div>
     <div class="card"><div class="grid2">${scalars("production").map(f => !f.lock ? fieldRow(f, defVal(f))
       : `<label class="field"><span>${esc(f.label)}</span>${fieldInput(f, defVal(f))}
-          <div style="margin-top:6px;font-size:12px;color:var(--bad);display:flex;align-items:center;gap:4px">
+          <div style="margin-top:6px;font-size:var(--fs-cap);color:var(--bad);display:flex;align-items:center;gap:4px">
             <span>⚠️</span><span>一旦选择，不可以再次修改</span></div></label>`).join("")}</div></div>
     <div class="btn-row" style="padding-left:0;padding-right:0">
       <button class="btn block" onclick="A.createOrder()">保存订单</button></div>

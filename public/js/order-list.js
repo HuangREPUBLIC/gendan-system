@@ -5,9 +5,45 @@ function latestLog(o) {
   let best = null;
   for (const f of allFieldDefs().filter(f => f.type === "log")) for (const e of (o.logs[f.k] || [])) if (!best || e.t > best.t) best = { ...e, fieldLabel: f.label };
   for (const s of (o.subs || [])) for (const e of s.log) if (!best || e.t > best.t) best = { ...e, fieldLabel: s.name };
-  return best;
+  // 本厂打卡挪出 subs 后漏算了，「最新」和「近7天有更新」都看不到本厂进度
+  for (const e of (o.mainLog || [])) if (!best || e.t > best.t) best = { ...e, fieldLabel: "本厂" };
+  // 本厂/加工点的说明是选填，没写就显示生产工序
+  return best && Object.assign(best, { text: best.text || best.process || "" });
 }
 const isRecent = l => !!l && (Date.now() - l.t) <= 7 * 24 * 60 * 60 * 1000;
+// 进度各步，顺序同详情页：订单明细的打卡栏、裁剪、生产(本厂+加工点)、其余生产打卡栏、发货；有一条记录就算做到了
+function orderStages(o) {
+  const logFs = s => state.fields[s].filter(f => f.type === "log"), prod = logFs("production");
+  const step = f => ({ label: f.label.replace(/进度$/, ""), done: !!(o.logs[f.k] || []).length });
+  return [...logFs("order").map(step), ...prod.filter(f => f.k === "cutting").map(step),
+    { label: "生产", done: !!(o.mainLog || []).length || (o.subs || []).some(s => (s.log || []).length > 0) },
+    ...prod.filter(f => f.k !== "cutting").map(step), { label: "发货", done: !!o.values.shipDate }];
+}
+// 做到的最后一步：下标和名字
+function stageNow(stages) {
+  const i = stages.map(s => s.done).lastIndexOf(true);
+  return { i, name: i < 0 ? "未开始" : i === stages.length - 1 ? "已发货" : stages[i].label };
+}
+// 列表/表格：每步一小格，做到的填色，后面写做到哪一步(已发货标绿)
+function progressHtml(o) {
+  const stages = orderStages(o), now = stageNow(stages);
+  return `<span class="o-prog${now.i === stages.length - 1 ? " ok" : ""}"><span class="segs" aria-hidden="true">${
+    stages.map(s => `<i${s.done ? ' class="on"' : ""}></i>`).join("")}</span>${esc(now.name)}</span>`;
+}
+// 电脑上的表格视图：一行一单，点行进详情
+function ordersTableHtml(rows) {
+  const cells = o => {
+    const l = latestLog(o);
+    return [seasonTag(o.season), `<b>${esc(o.values.styleNo || "")}</b>`, esc([o.values.styleName, o.values.style].filter(Boolean).join(" ")),
+      esc(uname(o.values.sales)) || "—", esc(uname(o.values.follower)) || "未指定", esc(o.values.qty || "-"),
+      esc(fmtDate(o.values.deadline)) || "-", progressHtml(o),
+      l ? `<div class="t-latest">${esc(l.fieldLabel)}${l.text ? "：" + esc(l.text) : ""}</div><div class="t-sub">${fmtT(l.t)}</div>` : "—"];
+  };
+  return `<div class="card tbl-wrap otable-wrap"><table class="tbl otable">
+    <tr>${["季节", "货号", "款式", "业务员", "下厂员", "数量", "交期", "进度", "最新更新"].map(t => `<th>${t}</th>`).join("")}</tr>
+    ${rows.map(o => `<tr class="tap" tabindex="0" onclick="go('detail','${o.id}')" onkeydown="if(event.key==='Enter')go('detail','${o.id}')">${
+      cells(o).map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</table></div>`;
+}
 // 概览卡片筛选条件显示成可取消的标签
 function statFilterChip() {
   const label = filt.ship === "pending" ? "进行中（未填发货日期）"
@@ -33,6 +69,12 @@ function vOrders() {
     (!filt.ship || (filt.ship === "shipped" ? !!o.values.shipDate : !o.values.shipDate)) &&
     (!filt.recent || isRecent(latestLog(o)))
   ).slice().sort((a, b) => b.createdAt - a.createdAt);
+  // 按最近更新：最近有打卡的排前面，没有记录的排最后(彼此仍按创建时间)
+  if (filt.sort === "recent") {
+    const lastT = new Map(list.map(o => [o, (latestLog(o) || {}).t || 0]));
+    list.sort((a, b) => lastT.get(b) - lastT.get(a));
+  }
+  const shown = list.slice(0, listLimit), asTable = listView === "table" && shown.length > 0;
   const opt = (arr, cur) => arr.map(([v, t]) =>
     `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`).join("");
   const allFactories = [...new Set([...state.factories.prod, ...state.factories.fabric, ...state.factories.emb])];
@@ -80,37 +122,51 @@ function vOrders() {
       ${hidePeopleFilter("follower") ? "" : `<select class="in${filt.follower ? " on" : ""}" aria-label="按下厂员筛选" onchange="A.setF('follower',this.value)"><option value="">全部下厂员</option>${opt(peopleOpts("follower", "follower"), filt.follower)}</select>`}
       ${lockedFactories ? `<select class="in on" aria-label="按工厂筛选" disabled title="只能看这些工厂的订单"><option>工厂：${esc(lockedFactories.join("、"))}</option></select>`
         : `<select class="in${filt.factoryKw ? " on" : ""}" aria-label="按工厂筛选" onchange="A.setF('factoryKw',this.value)"><option value="">全部工厂</option>${opt(allFactories.map(x => [x, x]), filt.factoryKw)}</select>`}
+      <select class="in${filt.sort ? " on" : ""}" aria-label="排序" onchange="A.setF('sort',this.value)">${opt([["", "按创建时间"], ["recent", "按最近更新"]], filt.sort)}</select>
       </div>
     </div></div></section>
   <section class="group">
-    <div class="group-title">订单列表 · 共 ${list.length} 单 · ${qtySum(list)} 件${statFilterChip()}</div>
-    <div class="card olist">${list.map(o => {
-      const latest = latestLog(o);
+    <div class="group-title">订单列表 · 共 ${list.length} 单 · ${qtySum(list)} 件${statFilterChip()}
+      <span class="vtoggle right" role="group" aria-label="列表显示方式">${[["card", "卡片"], ["table", "表格"]].map(([v, t]) =>
+        `<button type="button" class="${listView === v ? "on" : ""}" aria-pressed="${listView === v}" onclick="A.setListView('${v}')">${t}</button>`).join("")}</span></div>
+    <div class="card olist${asTable ? " as-table" : ""}">${shown.map(o => {
+      const latest = latestLog(o), names = [o.values.styleName, o.values.style].filter(Boolean).join(" ");
       return `<div class="ocard" onclick="go('detail','${o.id}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')go('detail','${o.id}')">
         <div class="thumb">${coverImgHtml(normalizePhotos(o.values.img)) || `<span class="thumb-ph" aria-label="暂无款式图">${ICONS.shirt}</span>`}</div>
         <div class="o-main">
-          <div class="o-title">${seasonTag(o.season)}${esc(o.values.styleNo || "")} ${esc([o.values.styleName, o.values.style].filter(Boolean).join(" "))}</div>
+          <div class="o-title">${seasonTag(o.season)}${esc(o.values.styleNo || "")}</div>
+          ${names ? `<div class="o-name">${esc(names)}</div>` : ""}
           <div class="o-meta"><span>业务员 ${esc(uname(o.values.sales)) || "—"}</span><span>下厂员 ${esc(uname(o.values.follower)) || "未指定"}</span>
             <span class="num">数量 ${esc(o.values.qty || "-")}</span><span>交期 ${esc(fmtDate(o.values.deadline)) || "-"}</span></div>
+          <div class="o-status">${progressHtml(o)}</div>
           ${isRecent(latest)
-            ? `<div class="o-latest">最新：${esc(latest.fieldLabel)} · ${esc(latest.text)} <span class="num">(${fmtT(latest.t)})</span></div>` : ""}
+            ? `<div class="o-latest">最新：${esc(latest.fieldLabel)}${latest.text ? " · " + esc(latest.text) : ""} <span class="num">(${fmtT(latest.t)})</span></div>` : ""}
         </div><span class="chev">›</span></div>`;
     }).join("") || `<div class="empty">${state.orders.length ? "没有符合条件的订单" : canCreateOrder() ? "还没有订单，点右上角 ＋ 新建" : "还没有订单"}</div>`}</div>
+    ${asTable ? ordersTableHtml(shown) : ""}
+    ${list.length > shown.length ? `<div class="list-more"><button type="button" class="btn ghost" onclick="A.showMore()">显示更多（还有 ${list.length - shown.length} 单）</button></div>` : ""}
   </section>`;
 }
 
 Object.assign(A, {
-  setF(k, v) { filt[k] = v; render(); },
+  setF(k, v) { filt[k] = v; listLimit = LIST_PAGE; render(); },
   // 不在订单页时先跳回订单页
   setStatFilter(kind) {
     const already = kind === "recent" ? filt.recent : filt.ship === kind;
     if (kind === "all" || already) { filt.ship = ""; filt.recent = false; }
     else if (kind === "recent") { filt.ship = ""; filt.recent = true; }
     else { filt.ship = kind; filt.recent = false; }
+    listLimit = LIST_PAGE;
     if (route.v !== "orders") go("orders"); else { render(); window.scrollTo(0, 0); }
   },
   // 桌面顶部搜索与列表共用 filt.kw
   setDeskKw(v) { filt.kw = v; rerenderKeepFocus("dh-kw", () => { if (route.v !== "orders") go("orders"); else render(); }); },
 
   setFKw(v) { filt.kw = v; rerenderKeepFocus("flt-kw"); },
+  showMore() { listLimit += LIST_PAGE; render(); },
+  setListView(v) {
+    listView = v;
+    try { localStorage.setItem("daka_list_view", v); } catch (e) { }
+    render();
+  },
 });

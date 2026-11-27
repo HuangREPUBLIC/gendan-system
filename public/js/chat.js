@@ -18,7 +18,7 @@ function contactsHtml() {
 function attachmentHtml(a, mine) {
   if (!a) return "";
   if (a.isImage) return `<img class="b-img" src="${esc(a.url)}" alt="${esc(a.name)}"
-    data-gallery='${JSON.stringify([a.url])}' data-i="0" onclick="A.lightboxFromEl(this)">`;
+    data-gallery="${esc(JSON.stringify([a.url]))}" data-i="0" onclick="A.lightboxFromEl(this)">`;
   return `<a class="b-file" href="${esc(a.url)}" target="_blank" rel="noopener" download="${esc(a.name)}"
     style="${mine ? "color:#fff" : ""}"><span class="fi">📄</span>
     <span><span class="fn">${esc(a.name)}</span><br><span class="fs num">${fmtSize(a.size)}</span></span></a>`;
@@ -135,7 +135,8 @@ Object.assign(A, {
       const u = await api("GET", "/chat/unread");
       const changed = u.total !== state.unread.total;
       state.unread = u;
-      if (changed && document.querySelector(".tabbar")) render();
+      // 正在填写时先不重画(会冲掉没保存的内容)，红点等下次重画再更新
+      if (changed && document.querySelector(".tabbar") && !userIsBusy()) render();
     } catch (e) { }
   },
 });

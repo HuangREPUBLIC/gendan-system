@@ -7,6 +7,7 @@ const fs = require("fs");
 const XLSX = require("xlsx");
 const AdmZip = require("adm-zip");
 const { uid, UPLOAD_DIR } = require("../db");
+const A = require("../auth");
 const { PHOTO_EXT } = require("./helpers");
 
 const router = express.Router();
@@ -54,12 +55,14 @@ function extractEmbeddedImages(buf) {
 
 /* ---------- 导入：解析 Excel / CSV ----------
  * CSV 先按 UTF-8 解，出现乱码再按 GBK(Windows Excel 另存 CSV 默认 GBK) */
-const memUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
+const memUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 const IMPORT_EXT = [".xlsx", ".xls", ".csv", ".txt"];
 
 router.post("/import/parse", (req, res, next) => {
+  // 先查权限再收文件：文件整个读进内存，没权限的人不能借它占满服务器内存
+  if (!A.canCreateOrder(req.user)) return res.status(403).json({ error: "无权导入订单" });
   memUpload.single("file")(req, res, (err) => {
-    if (err) return res.status(400).json({ error: err.code === "LIMIT_FILE_SIZE" ? "文件太大（超过 50MB），请压缩图片后再导入" : "文件上传失败" });
+    if (err) return res.status(400).json({ error: err.code === "LIMIT_FILE_SIZE" ? "文件太大（超过 10MB），请压缩图片后再导入" : "文件上传失败" });
     next();
   });
 }, (req, res) => {

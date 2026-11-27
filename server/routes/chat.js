@@ -10,6 +10,10 @@ const { activeUser } = require("./helpers");
 
 const router = express.Router();
 
+// 附件只留认得的几项，url 只认本系统上传的文件(同订单照片)：原样存/原样回会把脚本塞进对方的聊天页；不合格返回 null
+const cleanAtt = a => a && typeof a.url === "string" && /^\/uploads\/[\w.\-]+$/.test(a.url)
+  ? { url: a.url, name: String(a.name || "文件").slice(0, 200), size: Number(a.size) || 0, isImage: !!a.isImage } : null;
+
 // 联系人：在职同事 + 最后一条消息 + 未读数；有记录的按时间排前
 router.get("/chat/contacts", (req, res) => {
   const meId = req.user.id;
@@ -51,13 +55,14 @@ router.get("/chat/with/:userId", (req, res) => {
   if (!other) return res.status(404).json({ error: "该同事不存在或已离职" });
   db.prepare("UPDATE messages SET read_at = ? WHERE from_user = ? AND to_user = ? AND read_at IS NULL")
     .run(Date.now(), otherId, meId);
+  // shortcut: 只返回最近 200 条，要翻更早的记录时再加「加载更多」
   const msgs = db.prepare(`SELECT * FROM messages
       WHERE (from_user = ? AND to_user = ?) OR (from_user = ? AND to_user = ?)
-      ORDER BY created_at ASC`).all(meId, otherId, otherId, meId);
+      ORDER BY created_at DESC LIMIT 200`).all(meId, otherId, otherId, meId).reverse();
   res.json({
     contact: A.userPublic(other),
     messages: msgs.map(m => ({ id: m.id, text: m.text, t: m.created_at, fromMe: m.from_user === meId,
-      attachment: m.attachment ? JSON.parse(m.attachment) : null }))
+      attachment: m.attachment ? cleanAtt(JSON.parse(m.attachment)) : null }))
   });
 });
 
@@ -67,7 +72,8 @@ router.post("/chat/with/:userId", (req, res) => {
   const other = activeUser(otherId);
   if (!other) return res.status(404).json({ error: "该同事不存在或已离职" });
   const text = String((req.body || {}).text || "").trim();
-  const att = (req.body || {}).attachment || null;
+  const a = (req.body || {}).attachment, att = cleanAtt(a);
+  if (a && !att) return res.status(400).json({ error: "附件无效，请重新上传" });
   if (!text && !att) return res.status(400).json({ error: "消息不能为空" });
   if (text.length > 2000) return res.status(400).json({ error: "消息太长了" });
   db.prepare("INSERT INTO messages(id,from_user,to_user,text,attachment,created_at,read_at) VALUES(?,?,?,?,?,?,NULL)")

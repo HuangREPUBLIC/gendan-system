@@ -168,7 +168,7 @@ router.post("/orders", (req, res) => {
   const { season, values } = req.body || {};
   const v = cleanOrderValues(values);
   if (!v.styleNo && !v.styleName) return res.status(400).json({ error: "请至少填写货号或款式名" });
-  if (req.user.role === "sales" && !v.sales) v.sales = req.user.id;
+  if (A.roleTemplate(req.user.role) === "sales" && !v.sales) v.sales = req.user.id;
   const id = uid(), now = Date.now();
   db.prepare("INSERT INTO orders(id,season,created_by,created_at,updated_at,data) VALUES(?,?,?,?,?,?)")
     .run(id, season || "未分季", req.user.id, now, now, JSON.stringify(emptyOrderData(v)));
@@ -189,7 +189,7 @@ router.post("/orders/import", (req, res) => {
     for (const r of rows) {
       const v = cleanOrderValues(r && r.values);
       if (!v.styleNo && !v.styleName) continue;
-      if (req.user.role === "sales" && !v.sales) v.sales = req.user.id;
+      if (A.roleTemplate(req.user.role) === "sales" && !v.sales) v.sales = req.user.id;
       ins.run(uid(), String((r && r.season) || "").trim() || "未分季", req.user.id, now, now, JSON.stringify(emptyOrderData(v)));
       n++;
     }

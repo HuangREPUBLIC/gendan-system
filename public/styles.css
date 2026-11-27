@@ -16,7 +16,7 @@
   --radius-xs:6px; --radius-sm:10px; --radius:12px; --radius-lg:16px; --radius-pill:99px;
   --nav-h:52px; --tab-h:56px;
   /* 字号阶梯；--fs-md 必须 ≥16px，否则 iOS 输入框会自动缩放 */
-  --fs-micro:11px; --fs-cap:12.5px; --fs-sub:13.5px; --fs-sm:14.5px;
+  --fs-micro:11px; --fs-cap:13px; --fs-sub:13.5px; --fs-sm:14.5px;
   --fs-body:15.5px; --fs-md:16px; --fs-lg:17px; --fs-xl:23px; --fs-2xl:26px;
   --track-tight:-.03em; --track-title:-.02em;
   /* 阴影：卡片 / 悬浮 / 浮层 */
@@ -60,7 +60,9 @@ a{color:var(--blue-2);text-decoration:none}
 .m-body,.row-sub,.n-what,.lr-text,.log .txt,.perm-sub{text-wrap:pretty}
 /* 键盘焦点可见 */
 .act-btn:focus-visible,.ph-add:focus-within,.imp-drop-btn:focus-visible,.ocard:focus-visible,.contact:focus-visible,
-.row-item.tap:focus-visible,.notif:focus-visible,.dstat:focus-visible,.subnav button:focus-visible{outline:2.5px solid var(--blue-2);outline-offset:2px}
+.row-item.tap:focus-visible,.notif:focus-visible,.dstat:focus-visible,.subnav button:focus-visible,
+.jumpbar button:focus-visible,.vtoggle button:focus-visible{outline:2.5px solid var(--blue-2);outline-offset:2px}
+.tbl tr.tap:focus-visible{outline:2.5px solid var(--blue-2);outline-offset:-2.5px}
 input[type=search]{-webkit-appearance:none;appearance:none}
 input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 
@@ -230,8 +232,18 @@ textarea.in{min-height:92px;resize:vertical;line-height:1.45}
 .thumb-ph svg{width:26px;height:26px}
 .o-main{flex:1;min-width:0}
 .o-title{font-weight:600;font-size:var(--fs-lg);display:flex;gap:7px;align-items:center;flex-wrap:wrap}
-.o-meta{font-size:var(--fs-sub);color:var(--ink-2);margin-top:2px;display:flex;gap:12px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.o-meta{font-size:var(--fs-sub);color:var(--ink-2);margin-top:2px;display:flex;gap:2px 12px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
 .o-latest{font-size:var(--fs-sub);color:var(--bad);font-weight:700;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.o-name{font-size:var(--fs-body);margin-top:1px}
+.o-status{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:5px;font-size:var(--fs-sub)}
+.o-prog{display:inline-flex;align-items:center;gap:7px;font-weight:500;white-space:nowrap}
+.o-prog.ok{color:var(--ok-ink)}
+.segs{display:inline-flex;gap:2px}
+.segs i{width:7px;height:5px;border-radius:var(--radius-pill);background:var(--line-2)}
+.segs i.on{background:var(--blue-2)}
+/* 详情抬头：最近一次更新，一行放不下就省略 */
+.h-latest{margin-top:4px;font-size:var(--fs-cap);color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list-more{display:flex;justify-content:center;padding-top:14px}
 
 /* ---------- 打卡日志 ---------- */
 .logfield{border-bottom:.5px solid var(--line);padding:12px 16px}
@@ -251,6 +263,7 @@ textarea.in{min-height:92px;resize:vertical;line-height:1.45}
 .log > li:first-child{border-top:0;padding-top:4px}
 .log .meta{font-size:var(--fs-cap);color:var(--ink-2);display:flex;gap:7px;align-items:center;flex-wrap:wrap}
 .log .meta b{color:var(--ink);font-weight:600}
+.log .meta .act-row{margin-left:auto}
 .log .txt{white-space:pre-wrap;margin-top:2px;font-size:var(--fs-body)}
 .addbox{margin-top:9px;display:none}
 .addbox.show{display:block}
@@ -491,7 +504,7 @@ table.tbl{border-collapse:collapse;width:100%;font-size:var(--fs-body);min-width
   background:rgba(0,0,0,.5);color:#fff;font-size:var(--fs-cap);font-weight:600}
 .ph-retry svg{width:20px;height:20px}
 .ph-errmsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);color:#fff;
-  font-size:var(--fs-micro);font-weight:600;text-align:center;padding:0 6px}
+  font-size:var(--fs-cap);font-weight:600;text-align:center;padding:0 6px}
 .ph-add{width:76px;height:76px;border-radius:var(--radius-sm);border:1.5px dashed var(--line-2);background:var(--bg);
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;
   color:var(--ink-2);font-size:var(--fs-cap);flex:none;transition:transform 140ms var(--ease-out), border-color 140ms ease}
@@ -551,31 +564,44 @@ html.lb-open,html.lb-open body{overflow:hidden}
   .ph-skel,.lb-spin{animation:none}
 }
 
-/* 大类标题 */
-.cat-title{
-  display:inline-flex;align-items:center;
-  background:var(--magenta);color:#fff;
-  font-weight:700;font-size:var(--fs-sm);
-  padding:5px 14px;border-radius:var(--radius-pill);
-}
+/* 大类标题：普通加粗标题，洋红只留给季节标签 */
+.cat-title{font-size:var(--fs-lg);font-weight:700;color:var(--ink);letter-spacing:var(--track-title)}
+
+/* 详情抬头的进度：每步一格加名字，做到的蓝色，最远一步加粗；步数多了在框里横滑 */
+.steps{display:flex;gap:4px;margin:14px -16px 0;padding:0 16px;list-style:none;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.steps::-webkit-scrollbar{display:none}
+.step{flex:1 0 auto;min-width:2.6em;display:flex;flex-direction:column;gap:6px;text-align:center;white-space:nowrap;
+  font-size:var(--fs-cap);color:var(--ink-2)}
+.step i{height:4px;border-radius:var(--radius-pill);background:var(--line-2)}
+.step.on{color:var(--blue-2)}
+.step.on i{background:var(--blue-2)}
+.step[aria-current]{font-weight:700}
+
+/* 详情页跳转条：窄屏吸在标题栏(820px 起还有 Tab 栏)下面；电脑上两栏都看得到，不显示 */
+.jumpbar{position:sticky;top:var(--nav-h);z-index:20;display:flex;margin:-14px -14px 14px;padding:0 6px;
+  background:var(--nav-bg);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
+  border-bottom:.5px solid var(--line)}
+.jumpbar button{flex:1;min-height:44px;border:0;background:none;cursor:pointer;color:var(--blue-2);font-size:var(--fs-sm);font-weight:500}
+.jumpbar button:active{opacity:.4}
+@media(min-width:820px){ .jumpbar{top:calc(var(--nav-h) + 44px)} }
 
 .header-thumb{width:64px;height:64px;border-radius:var(--radius);object-fit:cover;cursor:pointer;flex:none;box-shadow:var(--shadow)}
 
-/* ---------- 行内小按钮（改/删等） ---------- */
+/* ---------- 行内小按钮（改/删等）：灰色文字，不抢眼 ---------- */
 .act-btn{
   position:relative;display:inline-flex;align-items:center;justify-content:center;
-  background:var(--sky-soft);color:var(--on-soft);
-  font-size:var(--fs-cap);font-weight:600;line-height:1;
-  padding:6px 12px;min-height:28px;border-radius:var(--radius-pill);
+  background:transparent;color:var(--ink-2);
+  font-size:var(--fs-sub);font-weight:500;line-height:1;
+  padding:6px 8px;min-height:28px;min-width:36px;border-radius:var(--radius-xs);
   border:0;cursor:pointer;white-space:nowrap;
-  transition:transform 140ms var(--ease-out), background-color 140ms ease, opacity 140ms ease;
+  transition:color 140ms ease, opacity 140ms ease;
 }
-.act-btn:active{transform:scale(0.93)}
-/* 点击范围上下各扩 8px */
-.act-btn::before{content:"";position:absolute;inset:-8px -3px}
-.act-btn.danger{background:var(--bad-soft);color:var(--bad)}
-.act-btn.ghost{background:transparent;box-shadow:inset 0 0 0 1px var(--line-2);color:var(--ink-2)}
-.act-btn + .act-btn{margin-left:7px}
+.act-btn:active{opacity:.5}
+@media (hover:hover){ .act-btn:hover{color:var(--ink)} }
+/* 点击范围扩到 44×44 */
+.act-btn::before{content:"";position:absolute;inset:-8px -4px}
+.act-btn.ghost{box-shadow:inset 0 0 0 1px var(--line-2);border-radius:var(--radius-pill);padding:6px 12px}
+.act-btn + .act-btn{margin-left:8px}
 .act-row{display:inline-flex;align-items:center;flex-wrap:wrap;gap:0}
 
 /* ---------- 应用内通知（手机「我的」页和桌面铃铛下拉共用） ---------- */
@@ -613,11 +639,11 @@ html.lb-open,html.lb-open body{overflow:hidden}
 .notif.child{padding:9px 16px 9px 54px;background:transparent;border-bottom:0}
 .notif.child.un{box-shadow:none}
 .np-acts{display:inline-flex;gap:4px}
-.tag.order{background:var(--bg);color:var(--ink-2);font-size:var(--fs-micro);font-weight:600;padding:2px 8px;
+.tag.order{background:var(--bg);color:var(--ink-2);font-size:var(--fs-cap);font-weight:600;padding:2px 8px;
   box-shadow:inset 0 0 0 .5px var(--line-2)}
 
 /* ---------- 桌面端（≥1024px）：侧边栏 + 顶部条，窄屏下这些块都隐藏 ---------- */
-.dsidebar,.dheader,.dstats-wrap{display:none}
+.dsidebar,.dheader,.dstats-wrap,.vtoggle,.otable-wrap{display:none}
 /* 概览卡片是 <button>，先清掉默认边框 */
 .dstat{appearance:none;-webkit-appearance:none;border:0;background:var(--card);
   color:inherit;font:inherit;text-align:left;width:100%}
@@ -707,7 +733,10 @@ html.lb-open,html.lb-open body{overflow:hidden}
   .page.chat-full .chat-card{border-radius:var(--radius-lg)}
   .msg{left:calc(50% + var(--side-w) / 2);bottom:32px}
 
-  .filters{grid-template-columns:minmax(220px,340px) 1fr}
+  /* 顶部条已有搜索框，筛选卡里的不再重复 */
+  .filters{display:block}
+  .f-kw{display:none}
+  .jumpbar{display:none}
 
   /* 概览统计卡片 */
   .dstats-wrap{display:block}
@@ -740,6 +769,23 @@ html.lb-open,html.lb-open body{overflow:hidden}
   .olist .ocard:hover{box-shadow:var(--shadow-hover);transform:translateY(-1px)}
   .olist .ocard .chev{align-self:center}
   .olist .empty{grid-column:1/-1;background:var(--card);border-radius:var(--radius-lg);padding:34px 16px}
+  /* 卡片/表格切换：看着 32px 高，点击区域上下各扩 6px 凑够 44px(iPad 横屏也能点准) */
+  .vtoggle{display:inline-flex;gap:2px;padding:2px;border-radius:var(--radius-pill);background:var(--card);box-shadow:var(--card-ring)}
+  .vtoggle button{position:relative;border:0;background:none;cursor:pointer;color:var(--ink-2);font-size:var(--fs-sub);font-weight:500;
+    padding:0 14px;min-height:32px;border-radius:var(--radius-pill)}
+  .vtoggle button::before{content:"";position:absolute;inset:-6px 0}
+  .vtoggle button.on{background:var(--blue);color:var(--on-blue);font-weight:600}
+  .olist.as-table{display:none}
+  .otable-wrap{display:block}
+  /* 表格列多：短列不折行，只让款式折行 */
+  .tbl.otable{font-size:var(--fs-sm)}
+  .otable th,.otable td{padding-left:10px;padding-right:10px;white-space:nowrap}
+  .otable tr > :first-child{padding-left:16px}
+  .otable tr > :last-child{padding-right:16px}
+  .otable td:nth-child(3){white-space:normal;word-break:keep-all;overflow-wrap:break-word}
+  .tbl tr.tap{cursor:pointer}
+  .t-latest{max-width:200px;overflow:hidden;text-overflow:ellipsis}
+  .t-sub{font-size:var(--fs-cap);color:var(--ink-2)}
 
   /* 订单详情：左订单/验货/跟单，右生产明细 */
   .page[data-view="detail"]{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,1fr);
@@ -767,7 +813,6 @@ html.lb-open,html.lb-open body{overflow:hidden}
 @media(min-width:1024px) and (max-width:1399px){
   .page[data-view="detail"] .grid2{grid-template-columns:1fr}
 }
-
 /* ≥1280px：管理后台更多块并排 */
 @media(min-width:1280px){
   .page[data-view="admin"] > .a-roles{grid-column:span 5}

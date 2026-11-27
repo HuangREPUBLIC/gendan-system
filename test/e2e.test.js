@@ -202,6 +202,75 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     "只读职位：能看订单，但没有改/删、打卡、跟单小结、新建订单这些入口");
   await patchLiu({ role: "follower" }); await asAdmin("DELETE", "/roles/" + roRoleK);
 
+  // ---- 只存「二、生产明细」不能清掉款式图；改单只换这一单；回到前台自动刷新；打开时没网不退出登录 ----
+  A.forceLogout(); await sleep(150);
+  doc.getElementById("lg-phone").value = "13800000000";
+  doc.getElementById("lg-pass").value = "123456";
+  await A.login(); A.dismissWelcome(); await sleep(400);
+  const imgO = await window.api("POST", "/orders", { season: "SS2027", values: { styleNo: "E2E-IMG" } });
+  await window.api("PATCH", "/orders/" + imgO.id, { values: { img: ["/uploads/x.jpg"] } });
+  await window.refresh(); window.go("detail", imgO.id); await sleep(200);
+  A.toggleFollower(); await sleep(150);
+  await A.saveBasic(imgO.id); await sleep(400);
+  ok(JSON.stringify((await window.api("GET", "/orders/" + imgO.id)).values.img) === '["/uploads/x.jpg"]', "只保存「二、生产明细」不会把款式图清掉");
+  let boots = 0; const realFetch = window.fetch;
+  window.fetch = (u, o) => { if (String(u).includes("/bootstrap")) boots++; return realFetch(u, o); };
+  doc.querySelector(".insp-p").value = "E2E 验货问题";
+  await A.saveInsp(imgO.id); await sleep(300);
+  ok(boots === 0 && app().includes("E2E 验货问题") && st().orders.find(o => o.id === imgO.id).inspections.length === 1,
+    "提交验货后直接显示新记录，不用把全部订单重新下载一遍");
+  Object.defineProperty(doc, "hidden", { value: false, configurable: true });
+  await fetch(BASEU + "/api/orders/" + imgO.id, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: "Bearer " + st().token },
+    body: JSON.stringify({ values: { styleName: "别处刚改的款名" } }) });
+  window.eval("lastRefreshAt = 0"); A.toggleAdd("follow");
+  doc.dispatchEvent(new window.Event("visibilitychange"));
+  ok(boots === 0, "填写框开着时回到前台不自动刷新，免得冲掉没提交的内容");
+  A.toggleAdd("follow");
+  doc.dispatchEvent(new window.Event("visibilitychange")); await sleep(400);
+  ok(boots === 1 && app().includes("别处刚改的款名"), "回到前台、离上次刷新超过 1 分钟就自动刷新");
+  window.fetch = realFetch;
+  // 自动刷新还在下载时打开了编辑、或提交了新内容：下载回来的旧数据都不能盖上去
+  const slowBoot = ms => { window.fetch = (u, o) => String(u).includes("/bootstrap")
+    ? realFetch(u, o).then(async r => { await sleep(ms); return r; }) : realFetch(u, o); };
+  await fetch(BASEU + "/api/orders/" + imgO.id, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: "Bearer " + st().token },
+    body: JSON.stringify({ values: { qty: "9999" } }) });
+  slowBoot(300); window.eval("lastRefreshAt = 0");
+  doc.dispatchEvent(new window.Event("visibilitychange"));
+  A.toggleBasic(); doc.getElementById("nf-desc").value = "只改了描述"; await sleep(700);
+  await A.saveBasic(imgO.id); await sleep(300);
+  const afterEdit = await window.api("GET", "/orders/" + imgO.id);
+  ok(afterEdit.values.qty === "9999" && afterEdit.values.desc === "只改了描述",
+    "刷新途中打开编辑并填了字：下载回来不换数据也不重画，填的字还在，保存时也不会把别人刚改的数量盖回去");
+  slowBoot(500); window.eval("lastRefreshAt = 0");
+  doc.dispatchEvent(new window.Event("visibilitychange")); await sleep(50);
+  A.toggleAdd("follow"); doc.getElementById("txt-follow").value = "刷新途中提交的小结";
+  await A.addFollow(imgO.id); await sleep(800);
+  ok(app().includes("刷新途中提交的小结") && st().orders.find(o => o.id === imgO.id).followIssues.some(e => e.text === "刷新途中提交的小结"),
+    "刷新途中提交了新内容：下载回来的旧数据不会把它冲掉");
+  window.fetch = realFetch;
+  // 未读数变了也不在填写时整页重画，写了一半的打卡不会被冲掉
+  A.toggleAdd("follow"); doc.getElementById("txt-follow").value = "写了一半";
+  window.eval("state.unread.total = -1; state.notifs.unread = -1");
+  await A.refreshUnread(); await A.refreshNotifUnread();
+  ok((doc.getElementById("txt-follow") || {}).value === "写了一半" && doc.getElementById("add-follow").classList.contains("show"),
+    "未读数变了也不在填写时重画，写了一半的内容还在");
+  A.toggleAdd("follow");
+  await window.api("DELETE", "/orders/" + imgO.id);
+  // 聊天图片 url 里带引号也拼不出新属性(onerror 一打开聊天就会执行)
+  const evilUrl = "/uploads/x.png' onerror='alert(1)", attBox = doc.createElement("div");
+  attBox.innerHTML = window.attachmentHtml({ isImage: true, url: evilUrl, name: "x" });
+  ok(!attBox.firstElementChild.hasAttribute("onerror") && JSON.parse(attBox.firstElementChild.getAttribute("data-gallery"))[0] === evilUrl,
+    "聊天图片的 url 带引号也拼不出 onerror 等属性");
+  // 再打开 App 时网络不通：token 留着，先显示上次缓存的数据
+  const w3 = new JSDOM(html, { runScripts: "dangerously", url: BASEU + "/", virtualConsole: vc }).window;
+  w3.fetch = () => Promise.reject(new TypeError("Failed to fetch"));
+  w3.localStorage.setItem("daka_token", st().token);
+  w3.localStorage.setItem("daka_cache_v1", window.localStorage.getItem("daka_cache_v1"));
+  loadFrontend(w3); await sleep(1800);
+  ok(w3.localStorage.getItem("daka_token") === st().token && w3.document.getElementById("app").innerHTML.includes("SS27-T012")
+    && w3.document.getElementById("msg").textContent === "网络不通，先显示上次的数据", "打开时网络不通不会退出登录，先显示上次的数据");
+  w3.close();
+
   console.log(`\n结果：PASS ${pass}, FAIL ${fail}`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error("ERROR", e); process.exit(1); });
