@@ -37,7 +37,7 @@ function adminPeopleHtml() {
   const pageStaff = matched.slice(pageStart, pageStart + ADMIN_USERS_PAGE_SIZE);
   return `<section class="group a-users">
     <div class="group-title">员工账号 · 共 ${allStaff.length} 人</div>
-    <div class="card"><div class="card-pad" style="padding-bottom:0">
+    <div class="card"><div class="card-pad">
       <input class="in" id="admin-user-kw" placeholder="搜索姓名" value="${esc(adminUserFilt.kw)}" oninput="A.setAdminUserKw(this.value)">
     </div><div class="tbl-wrap"><table class="tbl stack">
       <tr><th>姓名</th><th>手机号</th><th>职位</th><th>看订单范围</th><th>操作</th></tr>
@@ -59,7 +59,7 @@ function adminPeopleHtml() {
 
   <section class="group a-newuser">
     <div class="group-title">新增员工</div>
-    <div class="card">
+    <div class="card nu-card">
       <label class="field"><span>姓名</span><input class="in" id="nu-name"></label>
       <label class="field"><span>手机号</span><input class="in" id="nu-phone" inputmode="tel"></label>
       <label class="field"><span>职位</span><select class="in" id="nu-role">${
@@ -87,7 +87,7 @@ function adminPermsHtml() {
     <div class="group-title">权限配置 · 看订单范围也能在「人员」里按人单独设置，单独设置的优先</div>
     ${state.roles.map(r => {
       const p = permsOfRole(r);
-      return `<div class="card" style="margin-top:12px">
+      return `<div class="card perm-card">
         <div class="row-item" style="background:var(--bg)">
           <div class="row-main"><div class="row-label">${esc(r.label)}</div>
             <div class="row-sub">${TEMPLATE_LABEL[r.template] || "下厂员"}模板${r.perms ? " · 已自定义" : " · 默认权限"}</div></div>
@@ -191,7 +191,8 @@ function adminDataHtml() {
   </section>`;
 }
 
-const ADMIN_TABS = [["people", "人员"], ["perms", "权限"], ["form", "表单配置"], ["data", "数据"]];
+// [键, 手机上的标签, 电脑侧边栏二级菜单名]
+const ADMIN_TABS = [["people", "人员", "人员管理"], ["perms", "权限", "权限设置"], ["form", "表单配置", "表单配置"], ["data", "数据", "数据导出"]];
 function vAdmin() {
   if (!isAdmin()) return `<div class="card"><div class="empty">仅管理员可访问</div></div>`;
   const body = adminTab === "perms" ? adminPermsHtml()
@@ -204,7 +205,7 @@ function vAdmin() {
 }
 
 Object.assign(A, {
-  setAdminTab(t) { adminTab = t; render(); window.scrollTo(0, 0); },
+  setAdminTab(t) { adminTab = t; if (route.v !== "admin") return go("admin"); render(); window.scrollTo(0, 0); },
   // 权限开关即改即存
   async setRolePerm(roleKey, key, value) {
     const r = state.roles.find(x => x.k === roleKey); if (!r) return;

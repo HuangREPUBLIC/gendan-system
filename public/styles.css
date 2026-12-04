@@ -185,6 +185,7 @@ textarea.in{min-height:92px;resize:vertical;line-height:1.45}
 
 .chip-wall{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 
+.perm-card{margin-top:12px}
 .perm-row{display:flex;align-items:center;gap:12px;padding:10px 16px;min-height:46px;
   border-bottom:.5px solid var(--line)}
 .perm-row:last-child{border-bottom:0}
@@ -697,8 +698,27 @@ html.lb-open,html.lb-open body{overflow:hidden}
   .dh-icon:hover{background:var(--bg);color:var(--ink)}
   .dh-icon svg{width:20px;height:20px}
   .dh-icon .badge{position:absolute;top:3px;right:2px}
-  .dh-user{display:flex;align-items:center;gap:8px;padding-left:12px;border-left:.5px solid var(--line)}
+  .dh-user-wrap{position:relative;padding-left:12px;border-left:.5px solid var(--line)}
+  .dh-user{display:flex;align-items:center;gap:8px;padding:4px 8px 4px 4px;border:0;background:none;cursor:pointer;
+    color:var(--ink);font:inherit;transition:background-color 120ms ease}
+  .dh-user:hover,.dh-user[aria-expanded=true]{background:var(--bg)}
   .dh-uname{font-size:var(--fs-sm);font-weight:600}
+  .dh-chev{display:flex;width:14px;height:14px;color:var(--ink-3);transition:transform 160ms var(--ease-out)}
+  .dh-chev svg{width:14px;height:14px}
+  .dh-chev.up{transform:rotate(180deg)}
+  /* 账号菜单 */
+  .dh-back{position:fixed;inset:0;z-index:54}
+  .dh-menu{position:absolute;top:calc(100% + 8px);right:0;min-width:230px;z-index:55;padding:4px;
+    background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow-pop)}
+  .dh-who{padding:8px 10px 9px;border-bottom:1px solid var(--line);margin-bottom:4px}
+  .dh-who-name{font-size:var(--fs-sm);font-weight:600}
+  .dh-who-sub{font-size:var(--fs-cap);color:var(--ink-2);font-variant-numeric:tabular-nums}
+  .dh-menu button{display:flex;align-items:center;gap:9px;width:100%;padding:8px 10px;border:0;background:none;
+    color:var(--ink);font-size:var(--fs-sm);text-align:left;cursor:pointer}
+  .dh-menu button:hover{background:var(--bg)}
+  .dh-menu button svg{width:16px;height:16px;flex:none;color:var(--ink-2)}
+  .dh-menu button.danger{color:var(--bad);border-top:1px solid var(--line);margin-top:4px}
+  .dh-menu button.danger svg{color:currentColor}
 
   /* 通知下拉 */
   .notif-back{position:fixed;inset:0;z-index:54}
@@ -801,10 +821,28 @@ html.lb-open,html.lb-open body{overflow:hidden}
   .page[data-view="admin"]{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));
     column-gap:24px;align-items:start}
   .page[data-view="admin"] > .group{grid-column:span 6}
-  /* 分组导航横跨整行 */
-  .page[data-view="admin"] > .subnav{grid-column:1 / -1}
-  .page[data-view="admin"] > .a-users{grid-column:span 7}
-  .page[data-view="admin"] > .a-newuser{grid-column:span 5}
+  /* 四个子页在侧边栏切换，页面里的分组按钮不要了 */
+  .page[data-view="admin"] > .subnav{display:none}
+  /* 人员：新增员工是顶上一行表单，员工表占满整行 */
+  .page[data-view="admin"] > .a-newuser{grid-column:1 / -1;order:-1}
+  .page[data-view="admin"] > .a-users{grid-column:1 / -1}
+  .nu-card{display:flex;align-items:flex-end;gap:0}
+  .nu-card .field{flex:1;min-width:0;border-bottom:0;padding-right:0}
+  .nu-card .btn-row{flex:none;padding:9px 16px}
+  /* 权限：左边职位，右边每个职位一张卡，两张一排 */
+  .page[data-view="admin"] > .a-roles{grid-column:span 4}
+  .page[data-view="admin"] > .a-perms{grid-column:span 8;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+  .a-perms > .group-title{grid-column:1 / -1;margin-bottom:-8px}
+  .a-perms > .perm-card{margin-top:0}
+  .page[data-view="admin"] > .a-export{grid-column:span 6}
+  /* 侧边栏：管理后台下面四个二级菜单，缩进一条竖线串起来 */
+  .ds-sub{display:flex;flex-direction:column;gap:2px;margin:2px 0 4px 19px;padding-left:10px;border-left:1px solid var(--line)}
+  .ds-item.ds-kid{padding:7px 10px;font-size:var(--fs-sub)}
+  .ds-item + .ds-sub{margin-top:2px}
+  .ds-par.has-on{color:var(--ink);font-weight:600}
+  .ds-chev{margin-left:auto;display:flex;width:14px;height:14px;color:var(--ink-3);transform:rotate(-90deg);transition:transform 160ms var(--ease-out)}
+  .ds-chev svg{width:14px;height:14px}
+  .ds-chev.open{transform:none}
 
   .page[data-view="notifs"]{max-width:1040px}
 }
@@ -815,12 +853,40 @@ html.lb-open,html.lb-open body{overflow:hidden}
 }
 /* ≥1280px：管理后台更多块并排 */
 @media(min-width:1280px){
-  .page[data-view="admin"] > .a-roles{grid-column:span 5}
-  .page[data-view="admin"] > .a-perms{grid-column:span 7}
   .page[data-view="admin"] > .a-fields{grid-column:1 / -1}
   .page[data-view="admin"] > .a-factories{grid-column:span 7}
   .page[data-view="admin"] > .a-seasons{grid-column:span 5}
   .cf-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .cf-split .cf-lists{border-right:.5px solid var(--line)}
   .cf-split .cf-form{min-width:0}
+}
+
+/* ========================================================================
+   电脑端「正式」风格：直角（2px）、发丝线分隔、不用胶囊形和圆头像，卡片悬停不上浮。
+   放在整张表最后，压过前面所有圆角写法；只在 ≥1024px 生效，手机端一个像素都不变。
+   ======================================================================== */
+@media(min-width:1024px){
+  :root{--radius-xs:0px; --radius-sm:2px; --radius:2px; --radius-lg:2px; --radius-pill:2px;
+    --shadow:none; --card-ring:0 0 0 1px var(--line); --shadow-hover:none;
+    --nav-bg:var(--card)}
+  /* 前面写死了数值、不走变量的几处 */
+  .avatar,.icon-btn,.ds-logo,.n-del,.ph-x{border-radius:2px}
+  /* 数字角标、小圆点、转圈留圆的 */
+  .badge,.imp-no,.lf-dot,.n-dot{border-radius:99px}
+
+  .avatar{background:var(--bg);color:var(--ink-2);box-shadow:inset 0 0 0 1px var(--line);font-weight:600}
+  .ds-logo{box-shadow:none}
+  .dheader{backdrop-filter:none;-webkit-backdrop-filter:none;border-bottom:1px solid var(--line)}
+  .dsidebar{border-right:1px solid var(--line)}
+  .ds-brand{border-bottom:1px solid var(--line)}
+  /* 侧边栏选中项：灰底 + 左边 3px 主色竖条，不铺浅蓝 */
+  .ds-item.on{background:var(--bg);color:var(--ink);box-shadow:inset 3px 0 0 var(--blue)}
+  .ds-item.on .ds-ic{color:var(--blue)}
+  /* 卡片、统计块：1px 描边代替投影，悬停只变边框色，不上浮 */
+  .card,.dstat,.olist .ocard,.olist .empty{box-shadow:0 0 0 1px var(--line)}
+  .dstat:hover,.olist .ocard:hover{transform:none;box-shadow:0 0 0 1px var(--line-2)}
+  .dstat.on{box-shadow:0 0 0 2px var(--blue-2)}
+  .btn{box-shadow:none;letter-spacing:0}
+  .nav-title{font-size:var(--fs-xl);font-weight:600;letter-spacing:0}
+  .tbl th{font-weight:600;background:var(--bg)}
 }

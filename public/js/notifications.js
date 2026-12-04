@@ -83,7 +83,7 @@ Object.assign(A, {
     render();
   },
   toggleNotifPanel() {
-    state.notifs.open = !state.notifs.open;
+    state.notifs.open = !state.notifs.open; userMenuOpen = false;
     render();
     if (state.notifs.open) A.loadNotifs();
   },

@@ -3,7 +3,7 @@
 
 function go(v, id) {
   route = { v, id: id || null }; editingBasic = false; editingFollower = false;
-  photoDraft = {}; resetPhotoPending(); state.notifs.open = false;
+  photoDraft = {}; resetPhotoPending(); state.notifs.open = false; userMenuOpen = false;
   if (lightbox) closeLightboxNow(0, 0, false);
   if (v !== "chat") { state.chat.activeId = null; state.chat.messages = []; state.chat.draft = ""; state.chat.att = null; }
   render(); window.scrollTo(0, 0);
@@ -12,6 +12,10 @@ function go(v, id) {
   if (v === "chat") { A.loadContacts(); A.refreshUnread(); }
   if (v === "notifs") A.loadNotifs();
 }
+
+const isDesk = () => !!(window.matchMedia && window.matchMedia("(min-width:1024px)").matches);
+let userMenuOpen = false;  // 电脑端右上角账号菜单
+let sbAdminOpen = null;     // 侧边栏「管理后台」展开/收起；没手动点过就跟着「当前在不在管理后台」走
 
 // 各页标题栏；crumb 给桌面端面包屑用
 function pageMeta() {
@@ -25,8 +29,11 @@ function pageMeta() {
     case "chat": return state.chat.activeId
       ? { title: (state.chat.contact && state.chat.contact.name) || "聊天", left: back("聊天", "A.closeChat()"), crumb: crumb("聊天", "A.closeChat()") }
       : { title: "聊天" };
-    case "admin": return { title: "管理后台" };
-    case "account": return { title: "我的" };
+    // 电脑端四个子页在侧边栏里切换，标题用子页名，面包屑回到「人员」
+    case "admin": return isDesk()
+      ? { title: (ADMIN_TABS.find(t => t[0] === adminTab) || ADMIN_TABS[0])[2], crumb: crumb("管理后台", "A.setAdminTab('people')") }
+      : { title: "管理后台" };
+    case "account": return { title: isDesk() ? "个人中心" : "我的" };
     case "notifs": return { title: "消息通知", left: back("我的", "go('account')"), crumb: crumb("我的", "go('account')"),
       right: state.notifs.unread ? `<button class="nav-btn" onclick="A.markAllNotifsRead()">全部已读</button>` : "" };
     case "staffLogs": {
@@ -47,6 +54,9 @@ const ICONS = {
   search: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>`,
   clock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.2"/><path d="M12 7.4V12l3.1 1.9"/></svg>`,
   truck: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5h10v9H3z"/><path d="M13 11h4l3 3v2.5h-7z"/><circle cx="7" cy="17.5" r="1.7"/><circle cx="16.5" cy="17.5" r="1.7"/></svg>`,
+  desktop: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M9 20.5h6M12 16.5v4"/></svg>`,
+  logout: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5H6.5A1.5 1.5 0 0 0 5 6.5v11A1.5 1.5 0 0 0 6.5 19H14"/><path d="M10 12h10M16.5 8.5 20 12l-3.5 3.5"/></svg>`,
+  chev: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>`,
   pulse: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12.5h3.6l2.3-5.6 3.4 10.2 2.5-6.1 1.6 1.5H21"/></svg>`
 };
 const badgeHtml = n => n ? `<span class="badge">${n > 99 ? "99+" : n}</span>` : "";
@@ -78,11 +88,11 @@ function sidebarHtml() {
     ["业务", [...(canCreateOrder() ? [["new", "新建订单", ICONS.plus]] : []), ["chat", "聊天", ICONS.chat]]],
     ["系统", [
       ...(m.template === "admin" ? [["admin", "管理后台", ICONS.admin]] : []),
-      ["notifs", "消息通知", ICONS.bell],
-      ["account", "我的", ICONS.account]
+      ["notifs", "消息通知", ICONS.bell]
     ]]
   ];
   const active = route.v === "detail" ? "orders" : route.v === "staffLogs" ? "admin" : route.v;
+  const adminOpen = sbAdminOpen === null ? active === "admin" : sbAdminOpen;
   return `<aside class="dsidebar">
     <div class="ds-brand">
       <div class="ds-logo">${APP_LOGO}</div>
@@ -90,13 +100,12 @@ function sidebarHtml() {
     </div>
     <nav class="ds-nav">${groups.map(([title, items]) => `
       <div class="ds-group"><div class="ds-group-title">${esc(title)}</div>
-        ${items.map(([v, label, icon]) => `<button class="ds-item ${active === v ? "on" : ""}" data-nav="${v}" onclick="go('${v}')">
-          <span class="ds-ic">${icon}</span><span class="ds-label">${esc(label)}</span>${badgeHtml(tabBadgeOf(v))}</button>`).join("")}
-      </div>`).join("")}</nav>
-    <div class="ds-foot">
-      ${avatarHtml(m.name, "sm")}
-      <div class="ds-me"><div class="ds-me-name">${esc(m.name)}</div><div class="ds-me-role">${esc(roleLabelOf(m))}</div></div>
-    </div></aside>`;
+        ${items.map(([v, label, icon]) => `<button class="ds-item ${active === v && v !== "admin" ? "on" : ""}${v === "admin" ? " ds-par" + (active === "admin" ? " has-on" : "") : ""}" data-nav="${v}" onclick="${v === "admin" ? "A.sbToggleAdmin()" : `go('${v}')`}"${v === "admin" ? ` aria-expanded="${adminOpen}"` : ""}>
+          <span class="ds-ic">${icon}</span><span class="ds-label">${esc(label)}</span>${badgeHtml(tabBadgeOf(v))}${
+          v === "admin" ? `<span class="ds-chev${adminOpen ? " open" : ""}">${ICONS.chev}</span>` : ""}</button>${
+          v === "admin" && adminOpen ? `<div class="ds-sub">${ADMIN_TABS.map(([k, , full]) =>
+            `<button class="ds-item ds-kid ${route.v === "admin" && adminTab === k ? "on" : ""}" data-admin-tab="${k}" onclick="A.setAdminTab('${k}')">${esc(full)}</button>`).join("")}</div>` : ""}`).join("")}
+      </div>`).join("")}</nav></aside>`;
 }
 
 function deskHeaderHtml() {
@@ -107,7 +116,7 @@ function deskHeaderHtml() {
         oninput="A.setDeskKw(this.value)"></label>
     <div class="dh-actions">
       <button class="dh-icon" title="消息通知" onclick="A.toggleNotifPanel()">${ICONS.bell}${badgeHtml(n.unread)}</button>
-      <div class="dh-user">${avatarHtml(me().name, "sm")}<span class="dh-uname">${esc(me().name)}</span></div>
+      ${deskUserHtml()}
     </div>
     ${n.open ? `<div class="notif-back" onclick="A.closeNotifPanel()"></div>
       <div class="notif-panel"><div class="np-head"><span>消息通知</span>
@@ -117,6 +126,30 @@ function deskHeaderHtml() {
       <div class="np-foot"><button class="btn plain block" onclick="A.closeNotifPanel();go('notifs')">查看全部通知</button></div></div>` : ""}
   </div>`;
 }
+
+// 右上角账号：点开是姓名 / 手机 · 职位，下面个人中心、安装到电脑、退出登录（「我的」在电脑上就收在这里）
+function deskUserHtml() {
+  const m = me();
+  return `<div class="dh-user-wrap"><button class="dh-user" onclick="A.toggleUserMenu()" aria-haspopup="menu" aria-expanded="${userMenuOpen}">
+      ${avatarHtml(m.name, "sm")}<span class="dh-uname">${esc(m.name)}</span><span class="dh-chev${userMenuOpen ? " up" : ""}">${ICONS.chev}</span></button>
+    ${userMenuOpen ? `<div class="dh-back" onclick="A.toggleUserMenu()"></div>
+      <div class="dh-menu" role="menu">
+        <div class="dh-who"><div class="dh-who-name">${esc(m.name)}</div><div class="dh-who-sub">${esc([m.phone, roleLabelOf(m)].filter(Boolean).join(" · "))}</div></div>
+        <button role="menuitem" onclick="go('account')">${ICONS.account}个人中心</button>
+        ${isStandalone() ? "" : `<button role="menuitem" onclick="A.toggleUserMenu();A.install()">${ICONS.desktop}安装到电脑</button>`}
+        <button role="menuitem" class="danger" onclick="A.toggleUserMenu();A.logout()">${ICONS.logout}退出登录</button>
+      </div>` : ""}</div>`;
+}
+Object.assign(A, {
+  sbToggleAdmin() {
+    const cur = sbAdminOpen === null ? (route.v === "admin" || route.v === "staffLogs") : sbAdminOpen;
+    sbAdminOpen = !cur; render();
+  },
+  toggleUserMenu() { userMenuOpen = !userMenuOpen; state.notifs.open = false; render(); }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && userMenuOpen) { userMenuOpen = false; render(); }
+});
 
 function render() {
   const app = $("app");

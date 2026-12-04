@@ -71,7 +71,7 @@ window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault(); deferredInstall = e;  // 等用户点「安装到手机」再弹
   if (state.me || !$("app").innerHTML) { /* 下次渲染时按钮自然出现 */ }
 });
-window.addEventListener("appinstalled", () => { deferredInstall = null; toast("已添加到手机主屏"); });
+window.addEventListener("appinstalled", () => { deferredInstall = null; toast(isMobileDevice() ? "已添加到手机主屏" : "已安装到电脑"); });
 
 Object.assign(A, {
   async enablePush() {
@@ -106,7 +106,7 @@ Object.assign(A, {
   },
 
   async install() {
-    if (isStandalone()) return toast("已经是从主屏打开的了");
+    if (isStandalone()) return toast("已经是从桌面图标打开的了");
     if (deferredInstall) {
       deferredInstall.prompt();
       try { await deferredInstall.userChoice; } catch (e) {}
@@ -130,12 +130,25 @@ Object.assign(A, {
           （方框加向上箭头）</div>
         <div class="guide-step"><b>2.</b> 在菜单里找到 <b>「添加到主屏幕」</b></div>
         <div class="guide-step"><b>3.</b> 右上角点「添加」，桌面就出现图标了</div>`;
+    } else if (!isMobileDevice()) {
+      // 电脑：Chrome / Edge 地址栏有安装图标；Safari 是「文件 › 添加到程序坞」
+      steps = /Chrome|Chromium|Edg\//.test(ua)
+        ? `<div class="guide-step"><b>1.</b> 点地址栏右边的 <b>「安装」</b> 小图标（电脑屏幕加向下箭头）</div>
+          <div class="guide-step"><b>2.</b> 没看到的话，点浏览器右上角菜单，找 <b>「安装${esc(APP_NAME)}」</b></div>
+          <div class="guide-step"><b>3.</b> 装好后从桌面或开始菜单直接打开</div>`
+        : /Safari/.test(ua)
+        ? `<div class="guide-step"><b>1.</b> 点屏幕最上面菜单栏的 <b>「文件」</b></div>
+          <div class="guide-step"><b>2.</b> 选 <b>「添加到程序坞」</b></div>
+          <div class="guide-step"><b>3.</b> 之后从程序坞直接打开</div>`
+        : `<div class="guide-step"><b>1.</b> 用 Chrome 或 Edge 浏览器打开本系统</div>
+          <div class="guide-step"><b>2.</b> 点地址栏右边的 <b>「安装」</b> 小图标</div>
+          <div class="guide-step"><b>3.</b> 装好后从桌面或开始菜单直接打开</div>`;
     } else {
       steps = `<div class="guide-step"><b>1.</b> 点浏览器右上角 <b>⋮</b> 菜单</div>
         <div class="guide-step"><b>2.</b> 选 <b>「安装应用」</b> 或「添加到主屏幕」</div>
         <div class="guide-step"><b>3.</b> 确认，桌面就出现图标了</div>`;
     }
-    modal({ title: "装到手机主屏", html: `<div class="guide">${steps}</div>`,
+    modal({ title: isMobileDevice() ? "装到手机主屏" : "安装到电脑", html: `<div class="guide">${steps}</div>`,
       okText: "知道了", onOk: () => A.modalCancel() });
   },
 });

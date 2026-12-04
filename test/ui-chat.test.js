@@ -490,10 +490,10 @@ async function apiAs(phone, method, p, body) {
   ok(app().includes("<svg") && app().includes("login-logo"), "登录页使用 SVG 应用图标");
   // 电脑端（jsdom 非移动 UA）不显示"安装到手机"
   ok(!app().includes("install-cta"), "电脑端不显示安装到手机");
-  // 安装引导本身仍可用（手机上才会显示入口，这里直接调函数验证走图文引导）
+  // 电脑端安装入口在右上角账号菜单里；jsdom 是电脑 UA，走「安装到电脑」的步骤
   A.install(); await sleep(150);
-  ok(doc.getElementById("mask").classList.contains("show") && doc.getElementById("mask").innerHTML.includes("添加到主屏"),
-     "点安装弹出图文引导");
+  ok(doc.getElementById("mask").classList.contains("show") && doc.getElementById("mask").innerHTML.includes("安装到电脑"),
+     "电脑上点安装弹出「安装到电脑」步骤");
   A.modalCancel(); await sleep(100);
 
   // ---- 重新打开App(已登录态，token还有效)：静态欢迎界面先兜底(不空白)，接着 JS 接管欢迎界面，1.5秒后进正常页面 ----
