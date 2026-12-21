@@ -234,7 +234,7 @@ Object.assign(A, {
       "货号": "styleNo", "款号": "styleNo", "款式编号": "styleNo", "款式名": "styleName", "款名": "styleName", "品名": "styleName",
       "款式": "style", "数量": "qty", "件数": "qty", "订单数量": "qty", "下单数量": "qty", "款式描述": "desc", "描述": "desc",
       "订单交期": "deadline", "交期": "deadline", "交货期": "deadline", "交货日期": "deadline", "货期": "deadline",
-      "发货日期": "shipDate", "出货日期": "shipDate", "业务员": "sales", "业务": "sales", "下厂员": "follower", "跟单员": "follower",
+      "发货日期": "shipDate", "追加数量": "qtyAdd", "追加": "qtyAdd", "出货日期": "shipDate", "业务员": "sales", "业务": "sales", "下厂员": "follower", "跟单员": "follower",
       "季节": "_season", "订单季节": "_season", "季度": "_season",
       "服装工厂": "factory", "生产厂": "factory", "加工厂": "factory",  // 旧表头
       "面料工厂1": "fabricFactory1", "面料工厂2": "fabricFactory2", "面料工厂": "fabricFactory1", "面料厂": "fabricFactory1",
@@ -262,7 +262,7 @@ Object.assign(A, {
     for (let i = hi + 1; i < grid.length; i++) {
       const cells = grid[i] || [];
       if (!cells.some(c => String(c == null ? "" : c).trim())) continue;
-      const values = {}, warn = []; let season = "";
+      const values = {}, warn = []; let season = filt.season || "";  // 表里没写季节就归当前季
       keys.forEach((key, j) => {
         const v = String(cells[j] == null ? "" : cells[j]).trim();
         if (!v || !key) return;
@@ -281,6 +281,11 @@ Object.assign(A, {
         if (f && f.type === "date") {
           const d = normalizeImportDate(v);
           if (d) values[key] = d; else warn.push(`${f.label}「${v}」不是能识别的日期，请在下面手动选择`);
+        } else if (f && f.type === "dates") {
+          // 发货多次写在一格里用顿号/逗号/分号隔开
+          const ds = v.split(/[,，、;；\n]/).map(x => x.trim()).filter(Boolean).map(normalizeImportDate);
+          values[key] = ds.filter(Boolean);
+          if (ds.some(d => !d)) warn.push(`${f.label}「${v}」有不能识别的日期，请在下面手动选择`);
         } else if (f && isMultiPick(f)) values[key] = v.split(/[,，、\/;；]/).map(x => x.trim()).filter(Boolean);
         else values[key] = v;
       });

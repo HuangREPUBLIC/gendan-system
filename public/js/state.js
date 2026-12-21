@@ -19,7 +19,7 @@ let editingBasic = false, editingFollower = false, importPreview = null, importR
 let showWelcome = false;  // 登录后短暂展示的欢迎界面
 const expandedLogGroups = new Set();  // 打卡记录里展开全部的订单
 // ship/recent 来自桌面端概览卡片；sort 空是按创建时间
-let filt = { season: "", sales: "", follower: "", kw: "", factoryKw: "", ship: "", recent: false, sort: "" };
+let filt = { season: null, sales: "", follower: "", kw: "", factoryKw: "", ship: "", recent: false, sort: "" };
 const LIST_PAGE = 50;  // 订单列表一次最多画这么多单，「显示更多」再加这么多
 let listLimit = LIST_PAGE;
 // 电脑上订单列表用卡片还是表格，记在本机

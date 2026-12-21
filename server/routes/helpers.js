@@ -22,7 +22,7 @@ const visibleOrdersPublic = u => loadAllOrders().filter(r => A.canViewOrder(u, r
 const logFields = () => allFields().filter(x => x.type === "log");
 
 // 服务端认的字段类型(前端添加时只列常用几种)；image 只给内置款式图用
-const FIELD_TYPES = ["text", "textarea", "number", "date", "select", "multiselect", "log",
+const FIELD_TYPES = ["text", "textarea", "number", "date", "dates", "select", "multiselect", "log",
   "user-staff", "user-any", "user-sales", "user-follower", "factory-prod", "factory-fabric", "factory-emb"];
 // 人员下拉：值存用户 id
 const USER_FIELD_TYPES = ["user-staff", "user-any", "user-sales", "user-follower"];

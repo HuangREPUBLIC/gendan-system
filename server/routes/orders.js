@@ -26,10 +26,22 @@ function cleanPhotos(arr) {
   return arr.filter(x => typeof x === "string" && /^\/uploads\/[\w.\-]+$/.test(x)).slice(0, 100);
 }
 
-function cleanOrderValues(v) {
+function cleanOrderValues(v, old) {
   v = (v && typeof v === "object") ? v : {};
   if (v.img !== undefined) v.img = cleanPhotos(Array.isArray(v.img) ? v.img : v.img ? [v.img] : []);
+  // 多个日期(发货日期)：老客户端/导入给的单个字符串也收，去空去重排好序
+  for (const f of allFields()) if (f.type === "dates" && v[f.k] !== undefined) {
+    const arr = (Array.isArray(v[f.k]) ? v[f.k] : [v[f.k]]).map(x => String(x || "").trim()).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x) || [].concat((old || {})[f.k] || []).includes(x));
+    v[f.k] = [...new Set(arr)].sort();
+  }
   return v;
+}
+// 货号全系统不能重复(不分大小写、去首尾空格)；返回已占用这个货号的订单
+const normStyleNo = s => String(s || "").trim().toUpperCase();
+function styleNoTaken(styleNo, exceptId) {
+  const n = normStyleNo(styleNo); if (!n) return null;
+  return db.prepare("SELECT id, season FROM orders WHERE UPPER(TRIM(json_extract(data,'$.values.styleNo'))) = ? AND id <> ?")
+    .get(n, exceptId || "") || null;
 }
 
 function sectionOfKey(key) {
@@ -91,7 +103,7 @@ function fmtDateVal(v) {
 }
 // 通知里新值的显示文字；图片/打卡类返回 null(只报字段名)，人员 id 转姓名，过长截断
 function fieldValueText(key, value) {
-  if (value === undefined || value === null || String(value).trim() === "") return "（清空）";
+  if (value === undefined || value === null || String(value).trim() === "" || (Array.isArray(value) && !value.length)) return "（清空）";
   const type = fieldTypeOf(key);
   if (type === "image" || type === "log") return null;
   let s;
@@ -100,6 +112,8 @@ function fieldValueText(key, value) {
     s = u ? u.name : String(value);
   } else if (type === "date") {
     s = fmtDateVal(value);
+  } else if (type === "dates") {
+    s = [].concat(value).map(fmtDateVal).join("、");
   } else {
     s = String(value);
   }
@@ -168,6 +182,8 @@ router.post("/orders", (req, res) => {
   const { season, values } = req.body || {};
   const v = cleanOrderValues(values);
   if (!v.styleNo && !v.styleName) return res.status(400).json({ error: "请至少填写货号或款式名" });
+  const taken = styleNoTaken(v.styleNo);
+  if (taken) return res.status(409).json({ error: `货号「${v.styleNo}」已存在（${taken.season}），不能重复` });
   if (A.roleTemplate(req.user.role) === "sales" && !v.sales) v.sales = req.user.id;
   const id = uid(), now = Date.now();
   db.prepare("INSERT INTO orders(id,season,created_by,created_at,updated_at,data) VALUES(?,?,?,?,?,?)")
@@ -180,6 +196,14 @@ router.post("/orders/import", (req, res) => {
   if (!A.canCreateOrder(req.user)) return res.status(403).json({ error: "只有业务员或管理员可以导入" });
   const rows = Array.isArray(req.body && req.body.orders) ? req.body.orders : [];
   if (rows.length > IMPORT_MAX_ROWS) return res.status(400).json({ error: `一次最多导入 ${IMPORT_MAX_ROWS} 单，请分批导入` });
+  // 货号重复(跟系统里已有的、或表里自己重复)一单都不导，列出来让人改
+  const seen = new Set(), dups = [];
+  for (const r of rows) {
+    const n = normStyleNo(r && r.values && r.values.styleNo); if (!n) continue;
+    if (seen.has(n) || styleNoTaken(n)) dups.push(String(r.values.styleNo).trim());
+    seen.add(n);
+  }
+  if (dups.length) return res.status(409).json({ error: `货号重复，未导入：${[...new Set(dups)].join("、")}`, duplicates: [...new Set(dups)] });
   const now = Date.now();
   const ins = db.prepare("INSERT INTO orders(id,season,created_by,created_at,updated_at,data) VALUES(?,?,?,?,?,?)");
   // 整批一个事务：要么全进要么全不进
@@ -214,7 +238,10 @@ router.patch("/orders/:id", withOrder, (req, res) => {
       const f = fieldOf(key);
       // 填后锁定的字段(发货日期等)：本单有编辑权就能填，填了只有管理员/主管能改
       if (f && f.lock) {
-        if (!sameValue(o.data.values[key], "") && !A.isAdmin(req.user) && !A.isSupervisor(req.user)) {
+        // 多个日期：只往后加不算改，删掉/改已有的才要管理员或主管
+        const old = o.data.values[key], next = cleanOrderValues({ [key]: values[key] }, o.data.values)[key];
+        const onlyAdds = f.type === "dates" && Array.isArray(next) && [].concat(old || []).every(d => next.includes(d));
+        if (!onlyAdds && !sameValue(old, "") && !A.isAdmin(req.user) && !A.isSupervisor(req.user)) {
           return res.status(403).json({ error: `「${f.label}」一经填写，只有管理员或主管能再修改` });
         }
         if (!A.canEditSection(req.user, o)) {
@@ -234,7 +261,11 @@ router.patch("/orders/:id", withOrder, (req, res) => {
         return res.status(403).json({ error: `无权修改「${section === "order" ? "一、订单明细" : "二、生产明细"}」的内容` });
       }
     }
-    o.data.values = Object.assign({}, o.data.values, cleanOrderValues(values));
+    if (values.styleNo !== undefined && normStyleNo(values.styleNo) !== normStyleNo(o.data.values.styleNo)) {
+      const taken = styleNoTaken(values.styleNo, o.id);
+      if (taken) return res.status(409).json({ error: `货号「${String(values.styleNo).trim()}」已存在（${taken.season}），不能重复` });
+    }
+    o.data.values = Object.assign({}, o.data.values, cleanOrderValues(values, o.data.values));
   }
   saveOrder(o);
   // 通知只报真正变了的字段(表单会把没改的也一起提交)；改一个写明新值，改多个列出字段名

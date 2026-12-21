@@ -30,11 +30,14 @@ function optionsFor(f) {
 function displayVal(o, f) {
   const v = (o.values || {})[f.k];
   if (v == null || v === "") return "";
+  if (f.type === "dates") return datesOf(v).map(fmtDate).join("、");
   if (Array.isArray(v)) return v.length ? v.join("、") : "";
   if (isUserField(f)) return uname(v) || v;
   if (f.type === "date") return fmtDate(v);
   return v;
 }
+// 多个日期(发货日期)：老数据可能是单个字符串
+const datesOf = v => [].concat(v || []).filter(Boolean);
 // 多选字段：值存数组，用标签+下拉逐个添加
 const isMultiPick = f => f.type === "multiselect" || f.type === "factory-fabric" || f.type === "factory-emb";
 const allFieldDefs = () => [...state.fields.order, ...state.fields.production];
@@ -45,6 +48,7 @@ function fieldInput(f, val, prefix) {
   prefix = prefix || "nf-";
   const id = prefix + f.k;
   if (isMultiPick(f)) return multiPickHtml(f, val, id);
+  if (f.type === "dates") return datesHtml(id, val, !f.lock || isAdmin() || isSupervisor() || prefix !== "qd-");
   const opts = optionsFor(f);
   if (opts) {
     // 值不在下拉列表里(导入的、已离职的人等)也保留显示，免得一保存就被清空
@@ -65,7 +69,7 @@ function fieldInput(f, val, prefix) {
 // 读控件里的值：多选的隐藏框里是 JSON 数组，其余去掉首尾空格；控件不在页面上返回 undefined
 function readFieldInput(f, id) {
   const el = $(id); if (!el) return undefined;
-  if (!isMultiPick(f)) return el.value.trim();
+  if (!isMultiPick(f) && f.type !== "dates") return el.value.trim();
   try { return JSON.parse(el.value || "[]"); } catch (e) { return []; }
 }
 const fieldRow = (f, val, prefix) => `<label class="field"><span>${esc(f.label)}</span>${fieldInput(f, val, prefix)}</label>`;
@@ -85,6 +89,15 @@ function multiPickHtml(f, val, id) {
     <input type="hidden" id="${id}" value='${esc(JSON.stringify(arr))}'></div>`;
 }
 
+// 多个日期：已填的排成标签(能删的带 ✕)，下面一个日期框选了就加一条；隐藏框里是 JSON 数组
+function datesHtml(id, val, canRemove) {
+  const arr = datesOf(val);
+  return `<div class="multidates" data-id="${id}" data-rm="${canRemove ? 1 : 0}">
+    ${arr.length ? `<ol class="md-list">${arr.map((d, i) => `<li><span class="md-n">第${i + 1}次</span><span class="md-d num">${esc(fmtDate(d))}</span>${
+      canRemove ? `<button type="button" class="md-x" title="删除这次" aria-label="删除${esc(fmtDate(d))}" onclick="A.removeDate('${id}','${d}')">×</button>` : ""}</li>`).join("")}</ol>` : ""}
+    <div class="md-add">${dateFieldHtml(id + "--add", "", `A.addDate('${id}')`).replace("选择日期</button>", (arr.length ? "＋ 再加一次发货" : "选择日期") + "</button>")}</div>
+    <input type="hidden" id="${id}" value='${esc(JSON.stringify(arr))}'></div>`;
+}
 // 原生日期框透明盖在中文按钮上直接接收点击(部分手机不支持 showPicker)
 function dateFieldHtml(id, val, extraOnChange) {
   return `<div class="datefield">
@@ -148,6 +161,21 @@ Object.assign(A, {
     const hidden = $(id); let arr = []; try { arr = JSON.parse(hidden.value || "[]"); } catch (e) { }
     arr = arr.filter(v => v !== decodeURIComponent(encVal));
     A.rerenderMultiPick(id, arr);
+  },
+  addDate(id) {
+    const add = $(id + "--add"), hidden = $(id); if (!add || !add.value || !hidden) return;
+    const arr = datesOf(JSON.parse(hidden.value || "[]"));
+    if (!arr.includes(add.value)) arr.push(add.value);
+    A.rerenderDates(id, arr.sort());
+  },
+  removeDate(id, d) {
+    const hidden = $(id); if (!hidden) return;
+    A.rerenderDates(id, JSON.parse(hidden.value || "[]").filter(x => x !== d));
+  },
+  rerenderDates(id, arr) {
+    const box = document.querySelector(`.multidates[data-id="${CSS.escape(id)}"]`); if (!box) return;
+    box.outerHTML = datesHtml(id, arr, box.dataset.rm === "1");
+    $(id).dispatchEvent(new Event("change", { bubbles: true }));  // 详情页单独一栏靠它保存
   },
   rerenderMultiPick(id, arr) {
     const container = document.querySelector(`.multifactory[data-id="${CSS.escape(id)}"]`); if (!container) return;

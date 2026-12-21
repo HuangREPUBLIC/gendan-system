@@ -11,7 +11,7 @@ function vNew() {
   return `<section class="group">
     <div class="group-title">订单明细</div>
     <div class="card">
-      <label class="field"><span>订单季节</span>${seasonSelectHtml("")}</label>
+      <label class="field"><span>订单季节</span>${seasonSelectHtml(filt.season || "")}</label>
       <div class="grid2">${scalars("order").map(f => fieldRow(f, defVal(f))).join("")}</div>
     </div></section>
   <section class="group">

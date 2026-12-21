@@ -66,7 +66,7 @@ function vDetail() {
     if (!fs.length) return "";
     const rows = fs.map(f => {
       if (!canEditQuick(o, f, s)) return rowHtml(f, readonlyVal(f));
-      const clearBtn = f.lock && hasValue(o.values[f.k]) ? `<button class="btn mini ghost" onclick="A.clearLocked('${o.id}','${f.k}')">清空</button>` : "";
+      const clearBtn = f.lock && f.type !== "dates" && hasValue(o.values[f.k]) ? `<button class="btn mini ghost" onclick="A.clearLocked('${o.id}','${f.k}')">清空</button>` : "";
       return rowHtml(f, `<div class="row-value" style="display:flex;align-items:center;gap:10px" onchange="A.quickSet('${o.id}','${f.k}')">${fieldInput(f, o.values[f.k], "qd-")}${clearBtn}</div>`);
     }).join("");
     return `<div class="card" style="margin-top:14px"><div>${rows}</div></div>`;
@@ -89,8 +89,13 @@ function vDetail() {
         </div>
         ${headerThumb}
       </div>
-      <ol class="steps" aria-label="进度：${esc(now.name)}">${stages.map((s, i) =>
-        `<li class="step${s.done ? " on" : ""}"${i === now.i ? ' aria-current="step"' : ""}><i></i>${esc(s.label)}</li>`).join("")}</ol>
+      <div class="steps-head">进度 <b class="num">${stages.filter(s => s.done).length}/${stages.length}</b> · 当前 <b>${esc(now.name)}</b></div>
+      <ol class="steps" aria-label="进度：${esc(now.name)}">${stages.map((s, i) => {
+        const st = stageState(s, i, now);
+        return `<li class="step ${st}"${i === now.i ? ' aria-current="step"' : ""}><button type="button" onclick="A.jumpTo('${s.sec}')"
+          title="${st === "done" ? "已有记录" : st === "skip" ? "这步没有记录" : "还没到"}"><i></i><span>${st === "done" ? "✓ " : ""}${esc(s.label)}</span>
+          <small class="num">${s.t ? `${new Date(s.t).getMonth() + 1}/${new Date(s.t).getDate()}` : st === "skip" ? "未记录" : ""}</small></button></li>`;
+      }).join("")}</ol>
     </div></div></section>
 
   <section class="group g-order">
@@ -165,8 +170,11 @@ Object.assign(A, {
     const val = readFieldInput(f, "qd-" + key), cur = o.values[key];
     if (val === undefined || normVal(val) === normVal(cur)) return;
     const save = () => run(() => api("PATCH", "/orders/" + oid, { values: { [key]: val } }), "已更新");
-    if (!f.lock || hasValue(cur)) return save();
-    modal({ title: `确认${f.label}：${displayVal({ values: { [key]: val } }, f)}`, body: "填写后不可以再次修改。",
+    // 多个日期：删的不用确认(只有管理员/主管有 ✕)，新加的每次都确认
+    const added = f.type === "dates" ? val.filter(d => !datesOf(cur).includes(d)) : null;
+    if (!f.lock || (added ? !added.length : hasValue(cur))) return save();
+    modal({ title: `确认${f.label}：${added ? added.map(fmtDate).join("、") : displayVal({ values: { [key]: val } }, f)}`,
+      body: added ? "添加后只有管理员或主管能删除。" : "填写后不可以再次修改。",
       okText: "确认", onOk: save, onCancel: render });
   },
   clearLocked(oid, key) {

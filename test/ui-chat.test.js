@@ -97,7 +97,7 @@ async function apiAs(phone, method, p, body) {
   ok(!!doc.querySelector(".dsidebar") && !!doc.querySelector(".dheader"), "宽屏用的侧边栏和顶部条已渲染");
   ok(!!doc.querySelector('.ds-item[data-nav="orders"]') && !!doc.querySelector('.ds-item[data-nav="admin"]'),
     "侧边栏含订单列表/管理后台入口(管理员)");
-  ok(!!doc.getElementById("dh-kw") && !!doc.querySelector(".dh-icon"), "顶部条含全局搜索框和通知铃铛");
+  ok(!!doc.querySelector(".dh-icon") && (window.eval("route.v") !== "orders" || !!doc.querySelector(".navbar #dh-kw")), "顶部条有通知铃铛，搜索框在「订单」标题旁边");
   ok(app().includes('class="tabbar"') && app().includes('class="navbar"'), "手机端的底部 Tab 栏和标题栏依然保留(靠媒体查询切换)");
 
   // ---- 消息通知：别人改动订单后本人收到，点开跳订单并标记已读 ----
@@ -275,7 +275,7 @@ async function apiAs(phone, method, p, body) {
   const todayIso = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   ok(doc.getElementById("nf-deadline--label").textContent === todayCn, "新建订单日期默认当天且显示中文");
   ok(doc.getElementById("nf-deadline").value === todayIso, "底层日期值就是本地当天（不受 UTC 时差影响）");
-  ok(doc.getElementById("nf-shipDate--label").textContent === "选择日期" && doc.getElementById("nf-shipDate").value === "", "发货日期新建时保持空白(填了会被当成已发货锁死订单)");
+  ok(doc.getElementById("nf-shipDate--add--label").textContent === "选择日期" && doc.getElementById("nf-shipDate").value === "[]", "发货日期新建时保持空白(填了会被当成已发货锁死订单)");
   ok(!!doc.getElementById("pe-img") && app().includes("拍照") && app().includes("相册"), "款式图是多图相册选择器，且拍照/相册是两个独立入口(不受 multiple 属性影响拍照选项)");
   ok(doc.querySelector("#imp-file--name") && doc.querySelector("#imp-file--name").textContent.includes("选择 Excel"), "导入文件控件显示中文");
   ok(!/Choose File|No file chosen/i.test(app()), "没有英文文件选择文案");
@@ -329,7 +329,7 @@ async function apiAs(phone, method, p, body) {
 
   // 订单交期/发货日期：不进编辑页也能在详情页直接点选修改，编辑表单里不再重复出现
   ok(!!doc.getElementById("qd-deadline") && doc.getElementById("qd-deadline").type === "date", "订单交期在详情页直接可点选(不用进编辑页)");
-  ok(!!doc.getElementById("qd-shipDate") && doc.getElementById("qd-shipDate").type === "date", "发货日期在详情页直接可点选(不用进编辑页)");
+  ok(!!doc.getElementById("qd-shipDate--add") && doc.getElementById("qd-shipDate--add").type === "date", "发货日期在详情页直接可点选(不用进编辑页)");
   A.toggleBasic(); await sleep(150);
   ok(!app().includes('id="nf-deadline"') && !app().includes('id="nf-shipDate"'), "编辑表单里不再重复出现订单交期/发货日期");
   ok(!!doc.getElementById("qd-deadline") && !!doc.getElementById("qd-shipDate"), "编辑模式下日期字段仍在详情页可直接点选");
@@ -374,7 +374,7 @@ async function apiAs(phone, method, p, body) {
   ok(cardNos() === "ZZ-NEW,ZZ-CUT,ZZ-SHIP,ZZ-NONE", "按最近更新排：最近有打卡的在最前，没有记录的排后面(彼此仍按创建时间)");
   ok(!app().includes("已逾期") && !doc.querySelector(".dl"), "交期过了也不显示逾期提醒");
   const nStages = window.eval(`orderStages(state.orders.find(o => o.id === "zz0")).length`);
-  ok(cardOf("ZZ-CUT").querySelectorAll(".segs i").length === nStages && cardOf("ZZ-CUT").querySelectorAll(".segs i.on").length === 2
+  ok(cardOf("ZZ-CUT").querySelectorAll(".segs i").length === nStages && cardOf("ZZ-CUT").querySelectorAll(".segs i.done").length === 2
     && cardOf("ZZ-CUT").querySelector(".o-prog").textContent === "裁剪" && cardOf("ZZ-NONE").querySelector(".o-prog").textContent === "未开始"
     && cardOf("ZZ-SHIP").querySelector(".o-prog").textContent === "已发货", "列表卡片的进度格：每步一格，做到的填色，后面写做到哪一步");
   ok(cardOf("ZZ-CUT").querySelector(".o-title").textContent.trim() === "ZZTESTZZ-CUT" && !!cardOf("ZZ-CUT").querySelector(".o-meta"),
@@ -391,8 +391,9 @@ async function apiAs(phone, method, p, body) {
   ok(window.eval("route.v") === "detail" && window.eval("route.id") === "zz1", "点表格的一行进订单详情");
   ok(doc.querySelector(".g-head .h-latest").textContent.startsWith("最近更新：产前样进度 · 产前样已寄出"), "详情抬头显示最近一次更新");
   const headSteps = [...doc.querySelectorAll(".g-head .step")];
-  ok(headSteps.length === nStages && headSteps.filter(s => s.classList.contains("on")).map(s => s.textContent).join() === "产前样"
-    && doc.querySelector('.g-head .step[aria-current="step"]').textContent === "产前样", "详情抬头的进度步骤：做到的标蓝，做到的最后一步突出");
+  ok(headSteps.length === nStages && headSteps.filter(s => s.classList.contains("done")).map(s => s.querySelector("span").textContent).join() === "✓ 产前样"
+    && doc.querySelector('.g-head .step[aria-current="step"] span').textContent === "✓ 产前样"
+    && headSteps.filter(s => s.classList.contains("skip")).length === 2, "详情抬头的进度步骤：做到的标蓝，做到的最后一步突出");
   window.go("orders"); A.setListView("card"); await sleep(100);
   ok(!doc.querySelector(".otable") && window.localStorage.getItem("daka_list_view") === "card", "切回卡片");
   window.eval(`state.orders.push(...Array.from({ length: 60 }, (_, i) => ({ id: "zzm" + i, season: "ZZMANY", createdBy: "", createdAt: i,

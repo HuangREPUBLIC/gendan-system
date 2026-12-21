@@ -284,12 +284,29 @@ async function call(method, path, token, body) {
   ok((await call("PATCH", `/orders/${lockOrder.j.id}`, sT, { values: { shipDate: "2026-09-05" } })).status === 403, "发货日期锁定后，业务员还是不能再改发货日期");
   ok((await call("PATCH", `/orders/${lockOrder.j.id}`, sT, { values: { shipDate: "" } })).status === 403, "发货日期锁定后，业务员不能清空发货日期(只有主管/管理员能清空/改)");
   ok((await call("PATCH", `/orders/${lockOrder.j.id}`, fT, { values: { shipDate: "2026-09-06" } })).status === 200, "发货日期锁定后，主管能直接改成新日期(避免误触)");
-  ok((await call("GET", `/orders/${lockOrder.j.id}`, sT)).j.values.shipDate === "2026-09-06", "主管改的新日期确实生效了");
+  ok((await call("GET", `/orders/${lockOrder.j.id}`, sT)).j.values.shipDate.join() === "2026-09-06", "主管改的新日期确实生效了");
   ok((await call("PATCH", `/orders/${lockOrder.j.id}`, fT, { values: { shipDate: "" } })).status === 200, "主管也能把它清空撤销");
-  ok((await call("GET", `/orders/${lockOrder.j.id}`, sT)).j.values.shipDate === "", "清空后发货日期确实是空的");
+  ok((await call("GET", `/orders/${lockOrder.j.id}`, sT)).j.values.shipDate.length === 0, "清空后发货日期确实是空的");
   ok((await call("PATCH", `/orders/${lockOrder.j.id}`, sT, { values: { shipDate: "2026-09-08" } })).status === 200, "清空后重新解锁，业务员能再次设置发货日期");
   ok((await call("PATCH", `/orders/${lockOrder.j.id}`, aT, { values: { desc: "管理员改的" } })).status === 200, "管理员仍能修改已锁定订单的其它内容");
   ok((await call("PATCH", `/orders/${lockOrder.j.id}`, aT, { values: { shipDate: "2026-09-10" } })).status === 200, "管理员仍能修改已锁定的发货日期本身");
+
+  // ---- 发货日期可以填多次：谁有权都能往后加，删/改已有的只有管理员或主管 ----
+  ok((await call("PATCH", `/orders/${lockOrder.j.id}`, sT, { values: { shipDate: ["2026-09-10", "2026-09-20"] } })).status === 200, "业务员能追加第二次发货日期");
+  ok((await call("GET", `/orders/${lockOrder.j.id}`, sT)).j.values.shipDate.join() === "2026-09-10,2026-09-20", "两次发货日期都存下来了");
+  ok((await call("PATCH", `/orders/${lockOrder.j.id}`, sT, { values: { shipDate: ["2026-09-20"] } })).status === 403, "业务员不能删掉已有的发货日期");
+  ok((await call("PATCH", `/orders/${lockOrder.j.id}`, fT, { values: { shipDate: ["2026-09-20"] } })).status === 200, "主管能删掉一次发货日期");
+
+  // ---- 货号全系统不能重复(不分大小写)：新建、导入、改货号都拦 ----
+  ok((await call("POST", "/orders", sT, { season: "FW2027", values: { styleNo: " lock-1 " } })).status === 409, "别的季节也不能新建同货号(不分大小写、去空格)");
+  const impDup = await call("POST", "/orders/import", sT, { orders: [{ season: "SS2027", values: { styleNo: "DUP-A" } }, { season: "SS2027", values: { styleNo: "dup-a" } }] });
+  ok(impDup.status === 409 && impDup.j.duplicates.length === 1, "导入表里自己重复的货号被拦下并列出");
+  ok((await call("POST", "/orders/import", sT, { orders: [{ season: "SS2027", values: { styleNo: "NEW-OK" } }, { season: "SS2027", values: { styleNo: "LOCK-1" } }] })).status === 409, "导入跟已有订单重复的货号整批不导");
+  ok(!(await call("GET", "/bootstrap", aT)).j.orders.some(o => o.values.styleNo === "NEW-OK"), "有重复时一单都没导进去");
+  const other = await call("POST", "/orders", sT, { season: "SS2027", values: { styleNo: "LOCK-2" } });
+  ok((await call("PATCH", `/orders/${other.j.id}`, sT, { values: { styleNo: "LOCK-1" } })).status === 409, "把货号改成别的单已有的也不行");
+  ok((await call("PATCH", `/orders/${other.j.id}`, sT, { values: { styleNo: "LOCK-2" } })).status === 200, "货号不变照样能保存");
+  ok((await call("GET", "/bootstrap", aT)).j.fields.order.some(f => f.k === "qtyAdd"), "订单明细里有「追加数量」");
 
   // 同时加几个字段，key 不能撞(撞了改名/填值会落到别的字段上)
   await Promise.all([1, 2, 3, 4, 5, 6].map(i => call("POST", "/fields", aT, { section: "order", label: "撞键测试" + i, type: "text" })));

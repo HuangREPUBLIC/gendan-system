@@ -81,6 +81,14 @@ function tabbarHtml() {
       <span>${label}</span></button>`).join("")}</nav>`;
 }
 
+// 订单列表下面按季节分(同 ERP：一季一本账)，点哪季只看哪季；每季后面是单数
+function seasonNavHtml() {
+  const cur = curSeason(), n = {};
+  state.orders.forEach(o => { n[o.season] = (n[o.season] || 0) + 1; });
+  return `<div class="ds-sub ds-seasons">${seasonOptions("").slice().reverse().map(s =>
+    `<button class="ds-item ds-kid ${route.v === "orders" && s === cur ? "on" : ""}" onclick="A.pickSeason(decodeURIComponent('${encodeURIComponent(s).replace(/'/g, "%27")}'))">${esc(s)}<span class="ds-cnt">${n[s] || ""}</span></button>`).join("")}
+    <button class="ds-item ds-kid ${route.v === "orders" && !cur ? "on" : ""}" onclick="A.pickSeason('')">全部季节</button></div>`;
+}
 function sidebarHtml() {
   const m = me();
   const groups = [
@@ -100,20 +108,17 @@ function sidebarHtml() {
     </div>
     <nav class="ds-nav">${groups.map(([title, items]) => `
       <div class="ds-group"><div class="ds-group-title">${esc(title)}</div>
-        ${items.map(([v, label, icon]) => `<button class="ds-item ${active === v && v !== "admin" ? "on" : ""}${v === "admin" ? " ds-par" + (active === "admin" ? " has-on" : "") : ""}" data-nav="${v}" onclick="${v === "admin" ? "A.sbToggleAdmin()" : `go('${v}')`}"${v === "admin" ? ` aria-expanded="${adminOpen}"` : ""}>
+        ${items.map(([v, label, icon]) => `<button class="ds-item ${active === v && v !== "admin" && v !== "orders" ? "on" : ""}${v === "orders" && active === "orders" ? " has-on" : ""}${v === "admin" ? " ds-par" + (active === "admin" ? " has-on" : "") : ""}" data-nav="${v}" onclick="${v === "admin" ? "A.sbToggleAdmin()" : `go('${v}')`}"${v === "admin" ? ` aria-expanded="${adminOpen}"` : ""}>
           <span class="ds-ic">${icon}</span><span class="ds-label">${esc(label)}</span>${badgeHtml(tabBadgeOf(v))}${
           v === "admin" ? `<span class="ds-chev${adminOpen ? " open" : ""}">${ICONS.chev}</span>` : ""}</button>${
           v === "admin" && adminOpen ? `<div class="ds-sub">${ADMIN_TABS.map(([k, , full]) =>
-            `<button class="ds-item ds-kid ${route.v === "admin" && adminTab === k ? "on" : ""}" data-admin-tab="${k}" onclick="A.setAdminTab('${k}')">${esc(full)}</button>`).join("")}</div>` : ""}`).join("")}
+            `<button class="ds-item ds-kid ${route.v === "admin" && adminTab === k ? "on" : ""}" data-admin-tab="${k}" onclick="A.setAdminTab('${k}')">${esc(full)}</button>`).join("")}</div>` : ""}${v === "orders" ? seasonNavHtml() : ""}`).join("")}
       </div>`).join("")}</nav></aside>`;
 }
 
 function deskHeaderHtml() {
   const n = state.notifs;
   return `<div class="dheader">
-    <label class="dh-search"><span class="dh-sic">${ICONS.search}</span>
-      <input class="dh-input" id="dh-kw" placeholder="搜索货号 / 款式名" value="${esc(filt.kw)}"
-        oninput="A.setDeskKw(this.value)"></label>
     <div class="dh-actions">
       <button class="dh-icon" title="消息通知" onclick="A.toggleNotifPanel()">${ICONS.bell}${badgeHtml(n.unread)}</button>
       ${deskUserHtml()}
@@ -164,7 +169,10 @@ function render() {
     ${meta.crumb ? `<nav class="dbreadcrumb"><button class="dbc-link" onclick="${meta.crumb.fn}">${esc(meta.crumb.label)}</button><span class="dbc-sep">›</span><span class="dbc-current">${esc(meta.title)}</span></nav>` : ""}
     <header class="navbar"><div class="navbar-in">
       <div class="nav-slot">${meta.left || ""}</div>
-      <h1 class="nav-title">${esc(meta.title)}</h1>
+      <h1 class="nav-title">${esc(meta.title)}</h1>${route.v === "orders" ? `
+      <label class="dh-search nav-search"><span class="dh-sic">${ICONS.search}</span>
+        <input class="dh-input" id="dh-kw" type="search" autocomplete="off" placeholder="搜索货号 / 款式名" value="${esc(filt.kw)}"
+          oninput="A.setDeskKw(this.value)"></label>` : ""}
       <div class="nav-slot right">${meta.right || ""}</div>
     </div></header>
     ${tabbarHtml()}

@@ -129,7 +129,36 @@ function ensureDefaults() {
     db.exec("ALTER TABLE users ADD COLUMN scope_factories TEXT");
     console.log("[db] 已为 users 表补上 scope_factories 列");
   }
+  // 2026-12：发货日期可填多次(date→dates，老值转数组)；数量下面加「追加数量」
+  const fields = getSetting("fields", null);
+  const ship = fields && fields.production.find(f => f.k === "shipDate");
+  if (ship && ship.type === "date") {
+    ship.type = "dates";
+    if (!allFieldsOf(fields).some(f => f.k === "qtyAdd")) {
+      const sec = fields.order.some(f => f.k === "qty") ? fields.order : fields.production;
+      sec.splice(sec.findIndex(f => f.k === "qty") + 1, 0, { k: "qtyAdd", label: "追加数量", type: "number" });
+    }
+    // 字段设置和订单数据一个事务里改：中途失败全回滚，下次启动重来
+    const upd = db.prepare("UPDATE orders SET data = ? WHERE id = ?");
+    const iso = x => { const m = String(x).trim().match(/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/); return m ? `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}` : String(x); };
+    db.exec("BEGIN");
+    try {
+      setSetting("fields", fields);
+      for (const r of db.prepare("SELECT id, data FROM orders").all()) {
+        let d; try { d = JSON.parse(r.data); } catch (e) { console.warn("[db] 订单数据坏了，跳过", r.id); continue; }
+        const v = d.values || (d.values = {});
+        if (Array.isArray(v.shipDate)) continue;
+        v.shipDate = v.shipDate ? [iso(v.shipDate)] : [];
+        upd.run(JSON.stringify(d), r.id);
+      }
+      db.exec("COMMIT");
+    } catch (e) { db.exec("ROLLBACK"); throw e; }
+    const dupRows = db.prepare("SELECT UPPER(TRIM(json_extract(data,'$.values.styleNo'))) n, COUNT(*) c FROM orders WHERE n <> '' GROUP BY n HAVING c > 1").all();
+    if (dupRows.length) console.warn("[db] 已有重复货号（以后不能再新增重复的）：", dupRows.map(x => x.n).join("、"));
+    console.log("[db] 发货日期已改成可填多次，已加「追加数量」");
+  }
 }
+const allFieldsOf = f => [...f.order, ...f.production];
 
 // 首次运行填充演示数据
 function seedIfEmpty() {
@@ -165,6 +194,7 @@ function seedIfEmpty() {
       { k: "styleName", label: "款式名", type: "text" },
       { k: "style", label: "款式", type: "text" },
       { k: "qty", label: "数量", type: "number" },
+      { k: "qtyAdd", label: "追加数量", type: "number" },
       { k: "desc", label: "款式描述", type: "textarea" },
       { k: "deadline", label: "订单交期", type: "date", quick: true, lock: false },
       { k: "fabricProg", label: "面料进度", type: "log" },
@@ -181,7 +211,7 @@ function seedIfEmpty() {
       { k: "cutting", label: "裁剪进度", type: "log" },
       { k: "ironing", label: "整烫进度", type: "log" },
       { k: "packing", label: "包装进度", type: "log" },
-      { k: "shipDate", label: "发货日期", type: "date", quick: true, lock: true }
+      { k: "shipDate", label: "发货日期", type: "dates", quick: true, lock: true }
     ]
   });
 
@@ -206,7 +236,7 @@ function seedIfEmpty() {
   insertOrder("SS2027", s1,
     { sales: s1, styleNo: "SS27-T012", styleName: "女装印花短袖T恤", style: "圆领短袖", qty: "3200",
       desc: "32支精梳棉，前胸水浆印花，领口撞色包边", deadline: "2026-08-15", fabricFactory1: "恒信面料行",
-      embFactory: "华艺印花厂", follower: f1, factory: "宏发制衣厂", shipDate: "" },
+      embFactory: "华艺印花厂", follower: f1, factory: "宏发制衣厂", shipDate: [] },
     { fabricProg: [L(s1, 8, 10, 20, "面料已下机染色，预计12日到仓"), L(f1, 13, 9, 5, "面料到仓 2860kg，已验布，色差合格")],
       embProg: [L(f1, 15, 14, 30, "印花版已确认，16日上机")],
       preSample: [L(f1, 5, 16, 0, "产前样已寄客户，等确认意见")],
@@ -220,7 +250,7 @@ function seedIfEmpty() {
   insertOrder("SS2027", s2,
     { sales: s2, styleNo: "SS27-D031", styleName: "碎花吊带连衣裙", style: "连衣裙", qty: "1800",
       desc: "全棉印花梭织布，腰部松紧，裙摆压褶", deadline: "2026-08-28", fabricFactory1: "锦源纺织",
-      embFactory: "美达绣印", follower: f2, factory: "联诚服装厂", shipDate: "" },
+      embFactory: "美达绣印", follower: f2, factory: "联诚服装厂", shipDate: [] },
     { fabricProg: [L(s2, 14, 9, 30, "坯布已进印花厂，预计20日出成品布")],
       preSample: [L(f2, 17, 10, 15, "产前样制作中，预计21日完成")] },
     [], [], [], []
@@ -229,7 +259,7 @@ function seedIfEmpty() {
   insertOrder("FW2026", s1,
     { sales: s1, styleNo: "FW26-J105", styleName: "男装连帽夹克", style: "夹克外套", qty: "2600",
       desc: "尼龙面料防泼水，前胸绣花logo，双层帽", deadline: "2026-07-30", fabricFactory1: "恒信面料行",
-      embFactory: "锦绣绣花厂", follower: f1, factory: "永盛制衣", shipDate: "2026-07-28" },
+      embFactory: "锦绣绣花厂", follower: f1, factory: "永盛制衣", shipDate: ["2026-07-28"] },
     { fabricProg: [L(s1, 1, 10, 0, "面料6月28日已全部到仓")],
       embProg: [L(f1, 3, 15, 0, "绣花片已回厂，数量核对无误")],
       preSample: [L(f1, 2, 9, 0, "产前样客户已确认")],

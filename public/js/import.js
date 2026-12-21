@@ -102,7 +102,7 @@ Object.assign(A, {
       if (img && img.length) r.values.img = img.slice(); else delete r.values.img;
       scal.forEach(f => {
         const el = $("imp" + i + "-" + f.k); if (!el) return;
-        if (isMultiPick(f)) {
+        if (isMultiPick(f) || f.type === "dates") {
           let arr = []; try { arr = JSON.parse(el.value || "[]"); } catch (e) { }
           if (arr.length) r.values[f.k] = arr; else delete r.values[f.k];
           return;
@@ -132,14 +132,12 @@ Object.assign(A, {
       .map(r => ({ season: r.season || "未分季", values: r.values }));
     if (!built.length) return toast("每一单请至少填写货号或款式名");
     if (built.length > 500) return toast("一次最多导入 500 单，请把表格拆开分批导入");
-    // 按修改后的值再查一次重复，有重复先确认
-    const dup = built.filter(r => r.values.styleNo && state.orders.some(o =>
-      String(o.values.styleNo || "").trim().toUpperCase() === String(r.values.styleNo).trim().toUpperCase() && o.season === r.season)).length;
-    if (dup && !A.confirmImport.forced) {
-      return modal({ title: `有 ${dup} 单可能重复`, okText: "仍然全部导入",
-        body: `这 ${dup} 单的货号和季节跟系统里已有的订单一样，可能是同一份表导入了两次。可以先取消、在预览里把重复的移除。`,
-        onOk: () => { A.confirmImport.forced = true; A.confirmImport().finally(() => { A.confirmImport.forced = false; }); } });
-    }
+    // 货号全系统不能重复：跟已有订单重的、表里自己重的都列出来，改掉或移除才能导入
+    const key = v => String(v || "").trim().toUpperCase(), seen = new Set(), dups = new Set();
+    built.forEach(r => { const k = key(r.values.styleNo); if (!k) return;
+      if (seen.has(k) || state.orders.some(o => key(o.values.styleNo) === k)) dups.add(String(r.values.styleNo).trim()); seen.add(k); });
+    if (dups.size) return modal({ title: `有 ${dups.size} 个货号重复，不能导入`, okText: "知道了",
+      body: `货号不能重复：${[...dups].join("、")}。请在预览里修改货号或移除这些订单后再导入。` });
     try {
       const r = await api("POST", "/orders/import", { orders: built });
       importPreview = null; importRaw = "";

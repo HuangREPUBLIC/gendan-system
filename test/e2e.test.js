@@ -161,11 +161,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   A.importText(); await sleep(250);
   ok(doc.getElementById("imp0-styleNo").value === "E2E-ORDER", "列顺序打乱后，货号依然按表头名字对上了正确的值");
   ok(doc.getElementById("imp0-qty").value === "500", "数量也对上了(不是被货号那一列的值覆盖)");
-  ok(doc.getElementById("imp0-shipDate") && doc.getElementById("imp0-shipDate").value === "2026-09-10", "发货日期能正确导入，不再丢失");
+  ok(doc.getElementById("imp0-shipDate") && doc.getElementById("imp0-shipDate").value === '["2026-09-10"]', "发货日期能正确导入，不再丢失");
   ok(doc.getElementById("imp0-deadline") && doc.getElementById("imp0-deadline").value === "2026-08-20", "订单交期也正确导入，跟发货日期没混淆");
   await A.confirmImport(); await sleep(500);
   const orderX = st().orders.find(o => o.values.styleNo === "E2E-ORDER");
-  ok(!!orderX && orderX.values.shipDate === "2026-09-10" && orderX.values.deadline === "2026-08-20", "确认导入后发货日期/订单交期都正确保存");
+  ok(!!orderX && orderX.values.shipDate.join() === "2026-09-10" && orderX.values.deadline === "2026-08-20", "确认导入后发货日期/订单交期都正确保存");
 
 
   // 权限：下厂员视角
