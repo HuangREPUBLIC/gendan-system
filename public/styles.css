@@ -945,8 +945,6 @@ html.lb-open,html.lb-open body{overflow:hidden}
 
 /* 详情页一次发货一行 */
 .ship-val{display:flex;align-items:center;gap:6px;justify-content:flex-end}
-/* 订单季节(特殊需求)标签，跟在季节标签后面 */
-.tag.subseason{background:#fff4e5;color:#a35a00;margin-left:4px}
 /* 侧边栏：新建季节、季节下面的特殊需求、空季节删除 */
 .ds-newseason{color:var(--blue-2)}
 .ds-srow{position:relative;display:flex;align-items:center}

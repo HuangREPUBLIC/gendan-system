@@ -311,6 +311,8 @@ async function call(method, path, token, body) {
   ok((await call("PATCH", `/orders/${other.j.id}`, sT, { values: { styleNo: "LOCK-2" } })).status === 200, "货号不变照样能保存");
   ok((await call("GET", "/bootstrap", aT)).j.fields.order.some(f => f.k === "qtyAdd"), "订单明细里有「追加数量」");
   ok((await call("GET", "/bootstrap", aT)).j.fields.order.find(f => f.k === "subSeason").label === "季节", "订单明细里有每单自己的「季节」");
+  const addOpt = await call("POST", "/fields/subSeason/options", sT, { name: " FW2728   EXTRA " });
+  ok(addOpt.status === 200 && addOpt.j.order.find(f => f.k === "subSeason").options.includes("FW2728 EXTRA"), "业务员能在季节下拉里直接新增选项(多余空格合并)");
 
   // 同时加几个字段，key 不能撞(撞了改名/填值会落到别的字段上)
   await Promise.all([1, 2, 3, 4, 5, 6].map(i => call("POST", "/fields", aT, { section: "order", label: "撞键测试" + i, type: "text" })));

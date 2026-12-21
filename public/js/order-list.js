@@ -38,8 +38,8 @@ function progressHtml(o) {
   return `<span class="o-prog${now.i === stages.length - 1 ? " ok" : ""}"><span class="segs" aria-hidden="true">${
     stages.map((s, i) => `<i class="${stageState(s, i, now)}"></i>`).join("")}</span>${esc(now.name)}</span>`;
 }
-// 订单季节(特殊需求)跟大季不一样时，在大季标签后面再标一下
-const subTagHtml = o => { const s = subOf(o); return s && s !== o.season ? `<span class="tag subseason">${esc(s)}</span>` : ""; };
+// 订单只标一个季节：单子自己选的(如 FW2728 EXTRA)，没选就是所在季节；颜色跟所在季节走
+const orderSeasonTag = (o, style) => `<span class="tag season ${seasonTone(o.season)}"${style ? ` style="${style}"` : ""}>${esc(subOf(o) || o.season)}</span>`;
 // 件数：数量 + 追加数量
 const numOf = v => parseFloat(String(v || "").replace(/[,，\s]/g, "")) || 0;
 const qtyText = o => esc(o.values.qty || "-") + (numOf(o.values.qtyAdd) ? `<span class="qty-add">+${esc(o.values.qtyAdd)}</span>` : "");
@@ -61,7 +61,7 @@ function curSeason() {
 function ordersTableHtml(rows) {
   const cells = o => {
     const l = latestLog(o);
-    return [seasonTag(o.season) + subTagHtml(o), `<b>${esc(o.values.styleNo || "")}</b>`, esc([o.values.styleName, o.values.style].filter(Boolean).join(" ")),
+    return [orderSeasonTag(o), `<b>${esc(o.values.styleNo || "")}</b>`, esc([o.values.styleName, o.values.style].filter(Boolean).join(" ")),
       esc(uname(o.values.sales)) || "—", esc(uname(o.values.follower)) || "未指定", qtyText(o),
       esc(fmtDate(o.values.deadline)) || "-", progressHtml(o),
       l ? `<div class="t-latest">${esc(l.fieldLabel)}${l.text ? "：" + esc(l.text) : ""}</div><div class="t-sub">${fmtT(l.t)}</div>` : "—"];
@@ -161,7 +161,7 @@ function vOrders() {
       return `<div class="ocard" onclick="go('detail','${o.id}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')go('detail','${o.id}')">
         <div class="thumb">${coverImgHtml(normalizePhotos(o.values.img)) || `<span class="thumb-ph" aria-label="暂无款式图">${ICONS.shirt}</span>`}</div>
         <div class="o-main">
-          <div class="o-title">${seasonTag(o.season)}${subTagHtml(o)}${esc(o.values.styleNo || "")}</div>
+          <div class="o-title">${orderSeasonTag(o)}${esc(o.values.styleNo || "")}</div>
           ${names ? `<div class="o-name">${esc(names)}</div>` : ""}
           <div class="o-meta"><span>业务员 ${esc(uname(o.values.sales)) || "—"}</span><span>下厂员 ${esc(uname(o.values.follower)) || "未指定"}</span>
             <span class="num">数量 ${qtyText(o)}</span><span>交期 ${esc(fmtDate(o.values.deadline)) || "-"}</span></div>

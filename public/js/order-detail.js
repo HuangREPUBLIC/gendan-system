@@ -93,7 +93,7 @@ function vDetail() {
   <section class="group g-head">
     <div class="card"><div class="card-pad">
       <div style="display:flex;align-items:center;gap:14px">
-        <div style="flex:none;display:flex;flex-direction:column;gap:6px;align-items:flex-start">${seasonTag(o.season, "font-size:14px;padding:5px 12px")}${subTagHtml(o)}</div>
+        ${orderSeasonTag(o, "flex:none;font-size:14px;padding:5px 12px")}
         <div style="flex:1;min-width:0">
           <div style="font-size:20px;font-weight:700;letter-spacing:-.02em">${esc(o.values.styleNo || "")}</div>
           <div style="color:var(--ink-2);margin-top:2px">${esc([o.values.styleName, o.values.style].filter(Boolean).join(" "))}</div>

@@ -74,6 +74,18 @@ function convertFieldValues(key, fromType, toType) {
 }
 
 // 改字段名称、类型、下拉选项、位置；打卡字段和其它类型的数据结构不同，不能互转
+// 订单自己的「季节」下拉里直接新增选项(如 FW2728 EXTRA)：能建订单的人就能加；删改选项仍在表单配置里由管理员做
+router.post("/fields/subSeason/options", (req, res) => {
+  if (!A.canCreateOrder(req.user)) return res.status(403).json({ error: "只有能新建订单的人可以新增季节选项" });
+  const name = String((req.body || {}).name || "").trim().replace(/\s+/g, " ");
+  if (!name || name.length > 30) return res.status(400).json({ error: "请填写 30 字以内的季节" });
+  const fields = getFields(), f = [...fields.order, ...fields.production].find(x => x.k === "subSeason");
+  if (!f) return res.status(404).json({ error: "没有季节字段" });
+  f.options = cleanOptions([...(f.options || []), name]);
+  setSetting("fields", fields);
+  res.json(fields);
+});
+
 router.patch("/fields/:section/:key", A.adminRequired, (req, res) => {
   const { section, key } = req.params;
   const fields = getFields();

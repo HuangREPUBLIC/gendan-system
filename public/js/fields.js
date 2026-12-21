@@ -24,6 +24,8 @@ function optionsFor(f) {
   if (f.type === "factory-fabric") return state.factories.fabric.map(x => [x, x]);
   if (f.type === "factory-emb") return state.factories.emb.map(x => [x, x]);
   if (f.type === "factory-prod") return state.factories.prod.map(x => [x, x]);
+  // 订单自己的季节：季节列表 + 在下拉里新增的选项(如 FW2728 EXTRA)
+  if (f.k === "subSeason") return [...new Set([...seasonOptions("").slice().reverse(), ...(f.options || [])])].map(x => [x, x]);
   if (fieldHasOptions(f.type)) return (f.options || []).map(x => [x, x]);
   return null;
 }
@@ -54,8 +56,9 @@ function fieldInput(f, val, prefix) {
     // 值不在下拉列表里(导入的、已离职的人等)也保留显示，免得一保存就被清空
     const label = !isUserField(f) ? val : formerUserById(val) ? uname(val) + "（已离职）" : uname(val) || val;
     const extra = val && !opts.some(([v]) => v === val) ? [[val, label]] : [];
-    return `<select class="in" id="${id}"><option value="">请选择</option>${[...extra, ...opts].map(([v, t]) =>
-      `<option value="${esc(v)}" ${v === val ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+    const add = f.k === "subSeason" && canCreateOrder();  // 下拉最后一项直接新增季节选项
+    return `<select class="in" id="${id}"${add ? ` onchange="if(this.value==='__add')A.addSubSeasonOpt('${id}')"` : ""}><option value="">请选择</option>${[...extra, ...opts].map(([v, t]) =>
+      `<option value="${esc(v)}" ${v === val ? "selected" : ""}>${esc(t)}</option>`).join("")}${add ? `<option value="__add">＋ 新增季节选项…</option>` : ""}</select>`;
   }
   if (f.type === "textarea") return `<textarea class="in" id="${id}">${esc(val || "")}</textarea>`;
   if (f.type === "date") return dateFieldHtml(id, val);
@@ -165,6 +168,19 @@ Object.assign(A, {
     const hidden = $(id); let arr = []; try { arr = JSON.parse(hidden.value || "[]"); } catch (e) { }
     arr = arr.filter(v => v !== decodeURIComponent(encVal));
     A.rerenderMultiPick(id, arr);
+  },
+  addSubSeasonOpt(id) {
+    const el = $(id), prev = [...el.options].find(x => x.defaultSelected);
+    el.value = prev ? prev.value : "";
+    askText({ title: "新增季节选项", placeholder: "例：FW2728 EXTRA" }, async name => {
+      try {
+        await api("POST", "/fields/subSeason/options", { name });
+        await refresh();
+        const sel = $(id); if (!sel) return;
+        if (![...sel.options].some(x => x.value === name)) sel.add(new Option(name, name), sel.options[sel.options.length - 1]);
+        sel.value = name; toast("已新增：" + name);
+      } catch (e) { toast((e && e.error) || "新增失败"); }
+    });
   },
   addDate(id) {
     const add = $(id + "--add"), hidden = $(id); if (!add || !add.value || !hidden) return;
