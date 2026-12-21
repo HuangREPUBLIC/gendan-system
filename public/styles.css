@@ -310,7 +310,7 @@ textarea.in{min-height:92px;resize:vertical;line-height:1.45}
 .ss-caret{font-size:.7em;opacity:.8}
 .ss-list{display:flex;flex-direction:column;max-height:55vh;overflow-y:auto;margin:0 -4px}
 .ss-item{display:flex;align-items:center;gap:10px;border:0;background:none;font:inherit;text-align:left;padding:13px 8px;
-  border-bottom:.5px solid var(--line);cursor:pointer;color:var(--ink)}
+  border-bottom:1px solid var(--line);cursor:pointer;color:var(--ink)}
 .ss-item:last-child{border-bottom:0}
 .ss-item.on{color:var(--blue-2);font-weight:700}
 .ss-cnt{margin-left:auto;font-size:var(--fs-cap);color:var(--ink-2);font-weight:400}
