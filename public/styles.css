@@ -949,7 +949,8 @@ html.lb-open,html.lb-open body{overflow:hidden}
 .ds-newseason{color:var(--blue-2)}
 .ds-srow{position:relative;display:flex;align-items:center}
 .ds-srow>.ds-item{flex:1;min-width:0}
-.ds-sdel{position:absolute;right:4px;border:0;background:none;color:var(--ink-2);width:22px;height:22px;border-radius:4px;cursor:pointer;opacity:0}
+.ds-sdel{position:absolute;right:6px;top:50%;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;
+  padding:0;border:0;background:none;color:var(--ink-2);width:24px;height:24px;font-size:16px;line-height:1;border-radius:4px;cursor:pointer;opacity:0}
 .ds-srow:hover .ds-sdel,.ds-sdel:focus-visible{opacity:1}
 .ds-sdel:hover{background:rgba(0,0,0,.06);color:#c0392b}
 .ds-srow:hover .ds-cnt{visibility:hidden}
