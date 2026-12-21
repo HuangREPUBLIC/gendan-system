@@ -38,6 +38,8 @@ function progressHtml(o) {
   return `<span class="o-prog${now.i === stages.length - 1 ? " ok" : ""}"><span class="segs" aria-hidden="true">${
     stages.map((s, i) => `<i class="${stageState(s, i, now)}"></i>`).join("")}</span>${esc(now.name)}</span>`;
 }
+// 订单季节(特殊需求)跟大季不一样时，在大季标签后面再标一下
+const subTagHtml = o => { const s = subOf(o); return s && s !== o.season ? `<span class="tag subseason">${esc(s)}</span>` : ""; };
 // 件数：数量 + 追加数量
 const numOf = v => parseFloat(String(v || "").replace(/[,，\s]/g, "")) || 0;
 const qtyText = o => esc(o.values.qty || "-") + (numOf(o.values.qtyAdd) ? `<span class="qty-add">+${esc(o.values.qtyAdd)}</span>` : "");
@@ -45,11 +47,11 @@ const qtyText = o => esc(o.values.qty || "-") + (numOf(o.values.qtyAdd) ? `<span
 function curSeason() {
   if (filt.season === null) {
     let s = null; try { s = localStorage.getItem("daka_season"); } catch (e) { }
-    const list = seasonOptions("");
-    if (!s || !list.includes(s)) s = null;  // 不再有「全部季节」，永远在某一季里
+    if (!s || !seasonSelValid(s)) s = null;  // 不再有「全部季节」，永远在某一季里
     if (s === null) {
       const newest = state.orders.reduce((a, o) => !a || o.createdAt > a.createdAt ? o : a, null);
-      s = newest ? newest.season : list[list.length - 1] || "";
+      const g = seasonGroups()[0];
+      s = newest ? newest.season : g ? g.base : "";
     }
     filt.season = s;
   }
@@ -59,7 +61,7 @@ function curSeason() {
 function ordersTableHtml(rows) {
   const cells = o => {
     const l = latestLog(o);
-    return [seasonTag(o.season), `<b>${esc(o.values.styleNo || "")}</b>`, esc([o.values.styleName, o.values.style].filter(Boolean).join(" ")),
+    return [seasonTag(o.season) + subTagHtml(o), `<b>${esc(o.values.styleNo || "")}</b>`, esc([o.values.styleName, o.values.style].filter(Boolean).join(" ")),
       esc(uname(o.values.sales)) || "—", esc(uname(o.values.follower)) || "未指定", qtyText(o),
       esc(fmtDate(o.values.deadline)) || "-", progressHtml(o),
       l ? `<div class="t-latest">${esc(l.fieldLabel)}${l.text ? "：" + esc(l.text) : ""}</div><div class="t-sub">${fmtT(l.t)}</div>` : "—"];
@@ -84,7 +86,7 @@ function vOrders() {
   const factoryKw = lockedFactories ? "" : filt.factoryKw;
   // 概览卡片的数字跟随其它筛选条件
   const baseFiltered = state.orders.filter(o =>
-    (!filt.season || o.season === filt.season) &&
+    seasonMatch(o, filt.season) &&
     (!filt.sales || o.values.sales === filt.sales) &&
     (!filt.follower || o.values.follower === filt.follower) &&
     (!filt.kw || [o.values.styleNo, o.values.styleName, o.values.style]
@@ -159,7 +161,7 @@ function vOrders() {
       return `<div class="ocard" onclick="go('detail','${o.id}')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')go('detail','${o.id}')">
         <div class="thumb">${coverImgHtml(normalizePhotos(o.values.img)) || `<span class="thumb-ph" aria-label="暂无款式图">${ICONS.shirt}</span>`}</div>
         <div class="o-main">
-          <div class="o-title">${seasonTag(o.season)}${esc(o.values.styleNo || "")}</div>
+          <div class="o-title">${seasonTag(o.season)}${subTagHtml(o)}${esc(o.values.styleNo || "")}</div>
           ${names ? `<div class="o-name">${esc(names)}</div>` : ""}
           <div class="o-meta"><span>业务员 ${esc(uname(o.values.sales)) || "—"}</span><span>下厂员 ${esc(uname(o.values.follower)) || "未指定"}</span>
             <span class="num">数量 ${qtyText(o)}</span><span>交期 ${esc(fmtDate(o.values.deadline)) || "-"}</span></div>
@@ -187,6 +189,21 @@ Object.assign(A, {
       <span>${esc(label)}</span><span class="ss-cnt">${n[s] ? n[s] + " 单" : ""}</span>${s === cur ? `<span class="ss-ok">✓</span>` : ""}</button>`;
     modal({ title: "切换季节", cancelOnly: true, html: `<div class="ss-list">${
       seasonOptions("").slice().reverse().map(s => item(s, s)).join("")}</div>` });
+  },
+  // 新建季节(同 ERP 新建订单 = 开一本新账)：名字里有空格的(如「FW2728 EXTRA」)自动归到空格前那一季下面
+  newSeason() {
+    askText({ title: "新建季节", placeholder: "例：SS2029，追加单写 FW2728 EXTRA" }, async name => {
+      try { await api("POST", "/seasons", { name }); await refresh(); A.pickSeason(name); toast("季节已建好：" + name); }
+      catch (e) { toast((e && e.error) || "新建失败"); }
+    });
+  },
+  // 空季节(没有订单)管理员可以删，删错名字用
+  delSeasonSb(encName) {
+    const name = decodeURIComponent(encName);
+    confirmDanger(`删除季节「${name}」？`, "这一季还没有订单，删了就从列表里去掉。", () => run(async () => {
+      await api("DELETE", "/seasons/" + encName);
+      if (filt.season === name) { filt.season = null; try { localStorage.removeItem("daka_season"); } catch (e) { } }
+    }, "季节已删除"));
   },
   // 侧边栏点季节：进这一季的订单
   pickSeason(s) { if (route.v === "orders") { A.setF("season", s); window.scrollTo(0, 0); } else { filt.season = s; try { localStorage.setItem("daka_season", s); } catch (e) { } listLimit = LIST_PAGE; go("orders"); } },

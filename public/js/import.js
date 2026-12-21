@@ -24,7 +24,7 @@ function importPreviewHtml() {
         ${w.length ? `<span class="tag warn">${w.length} 处待确认</span>` : ""}
         ${n > 1 ? `<button type="button" class="act-btn" onclick="event.preventDefault();A.removeImportRow(${i})">移除</button>` : ""}</summary>
       ${w.length ? `<ul class="imp-warns">${w.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
-      <label class="field"><span>订单季节</span>${seasonSelectHtml(r.season, "imp" + i + "-")}</label>
+      <label class="field"><span>季节</span>${seasonSelectHtml(r.season, "imp" + i + "-")}</label>
       <label class="field"><span>款式图</span>${photoPicker("imp" + i + "-img")}</label>
       <div class="grid2">${orderScalars.map(f => fieldRow(f, r.values[f.k] || "", "imp" + i + "-")).join("")}</div>
       <div class="grid2">${prodScalars.map(f => fieldRow(f, r.values[f.k] || "", "imp" + i + "-")).join("")}</div>
@@ -134,10 +134,12 @@ Object.assign(A, {
     if (built.length > 500) return toast("一次最多导入 500 单，请把表格拆开分批导入");
     // 货号全系统不能重复：跟已有订单重的、表里自己重的都列出来，改掉或移除才能导入
     const key = v => String(v || "").trim().toUpperCase(), seen = new Set(), dups = new Set();
-    built.forEach(r => { const k = key(r.values.styleNo); if (!k) return;
-      if (seen.has(k) || state.orders.some(o => key(o.values.styleNo) === k)) dups.add(String(r.values.styleNo).trim()); seen.add(k); });
+    // 同一季节、同一订单季节里才算重复
+    built.forEach(r => { const no = key(r.values.styleNo); if (!no) return; const k = [r.season, key(r.values.subSeason), no].join("\n");
+      if (seen.has(k) || state.orders.some(o => o.season === r.season && key(o.values.subSeason) === key(r.values.subSeason) && key(o.values.styleNo) === no))
+        dups.add(String(r.values.styleNo).trim()); seen.add(k); });
     if (dups.size) return modal({ title: `有 ${dups.size} 个货号重复，不能导入`, okText: "知道了",
-      body: `货号不能重复：${[...dups].join("、")}。请在预览里修改货号或移除这些订单后再导入。` });
+      body: `同一季节里货号不能重复：${[...dups].join("、")}。同款翻单请在订单的「季节」里写上 EXTRA 等区分，或在预览里移除这些订单后再导入。` });
     try {
       const r = await api("POST", "/orders/import", { orders: built });
       importPreview = null; importRaw = "";

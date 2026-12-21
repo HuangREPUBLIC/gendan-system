@@ -136,9 +136,12 @@ router.delete("/factories/:kind/:name", A.adminRequired, (req, res) => {
   res.json(factories);
 });
 
-router.post("/seasons", A.adminRequired, (req, res) => {
-  const name = String((req.body || {}).name || "").trim();
+// 能建订单的人就能新建季节(同 ERP：新建一季 = 开一本新账)；删季节仍只限管理员
+router.post("/seasons", (req, res) => {
+  if (!A.canCreateOrder(req.user)) return res.status(403).json({ error: "只有能新建订单的人可以新建季节" });
+  const name = String((req.body || {}).name || "").trim().replace(/\s+/g, " ");
   if (!name) return res.status(400).json({ error: "请填写季节名称" });
+  if (name.length > 30) return res.status(400).json({ error: "季节名称太长" });
   const seasons = getSetting("seasons", []);
   if (seasons.includes(name)) return res.status(400).json({ error: "已有同名季节" });
   seasons.push(name);

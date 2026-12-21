@@ -157,8 +157,41 @@ function ensureDefaults() {
     if (dupRows.length) console.warn("[db] 已有重复货号（以后不能再新增重复的）：", dupRows.map(x => x.n).join("、"));
     console.log("[db] 发货日期已改成可填多次，已加「追加数量」");
   }
+  ensureSubSeason();
 }
 const allFieldsOf = f => [...f.order, ...f.production];
+// 2026-12：侧边栏的季节下面，每单还有自己的「订单季节」(特殊需求，如 EXTRA)，改它不会挪出所在季节。
+// 已有的「FW2728 EXTRA」这类季节并进「FW2728」，原名记在订单的季节里。可重复运行
+function ensureSubSeason() {
+  const fields = getSetting("fields", null);
+  if (fields && !allFieldsOf(fields).some(f => f.k === "subSeason")) {
+    const i = fields.order.findIndex(f => f.k === "sales");
+    fields.order.splice(i + 1, 0, { k: "subSeason", label: "季节", type: "text" });
+    setSetting("fields", fields);
+    console.log("[db] 订单明细加了「季节」(特殊需求)");
+  }
+  const seasons = getSetting("seasons", []);
+  const spaced = seasons.filter(s => s.includes(" "));
+  if (!spaced.length) return;
+  const upd = db.prepare("UPDATE orders SET season = ?, data = ? WHERE id = ?");
+  db.exec("BEGIN");
+  try {
+    for (const name of spaced) {
+      const base = name.split(" ")[0];
+      for (const r of db.prepare("SELECT id, data FROM orders WHERE season = ?").all(name)) {
+        let d; try { d = JSON.parse(r.data); } catch (e) { continue; }
+        d.values = d.values || {};
+        if (!String(d.values.subSeason || "").trim()) d.values.subSeason = name;
+        upd.run(base, JSON.stringify(d), r.id);
+      }
+    }
+    const next = [];
+    for (const s of seasons) { const b = s.split(" ")[0]; if (!next.includes(b)) next.push(b); }
+    setSetting("seasons", next);
+    db.exec("COMMIT");
+  } catch (e) { db.exec("ROLLBACK"); throw e; }
+  console.log("[db] 已把", spaced.join("、"), "并进对应季节，原名记在订单的季节里");
+}
 
 // 首次运行填充演示数据
 function seedIfEmpty() {
@@ -189,6 +222,7 @@ function seedIfEmpty() {
   setSetting("fields", {
     order: [
       { k: "sales", label: "业务员", type: "user-sales", core: true },
+      { k: "subSeason", label: "季节", type: "text" },
       { k: "styleNo", label: "货号", type: "text" },
       { k: "img", label: "款式图", type: "image" },
       { k: "styleName", label: "款式名", type: "text" },

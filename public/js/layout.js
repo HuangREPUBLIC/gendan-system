@@ -25,8 +25,8 @@ function pageMeta() {
     // 手机上标题就是季节切换按钮(电脑上季节在侧边栏，标题照旧写「订单」)
     case "orders": return { title: "订单", titleHtml: `<span class="nt-desk">订单</span><button type="button" class="season-switch" onclick="A.openSeasonSheet()"
       aria-label="切换季节，当前 ${esc(curSeason())}">${esc(curSeason() || "选择季节")}<span class="ss-caret" aria-hidden="true">▾</span></button>`,
-      right: canCreateOrder() ? `<button class="nav-btn plus" title="新建订单" onclick="go('new')">＋</button>` : "" };
-    case "new": return { title: filt.season ? `新建订单 · ${filt.season}` : "新建订单", left: back("订单", "go('orders')"), crumb: crumb("订单", "go('orders')") };
+      right: canCreateOrder() ? `<button class="nav-btn plus" title="在 ${esc(seasonLabel(curSeason()))} 新建订单" onclick="go('new')">＋<span class="nb-txt">新建订单</span></button>` : "" };
+    case "new": return { title: filt.season ? `新建订单 · ${seasonLabel(filt.season)}` : "新建订单", left: back("订单", "go('orders')"), crumb: crumb("订单", "go('orders')") };
     case "detail": return { title: "订单详情", left: back("订单", "go('orders')"), crumb: crumb("订单", "go('orders')") };
     case "chat": return state.chat.activeId
       ? { title: (state.chat.contact && state.chat.contact.name) || "聊天", left: back("聊天", "A.closeChat()"), crumb: crumb("聊天", "A.closeChat()") }
@@ -84,18 +84,26 @@ function tabbarHtml() {
       <span>${label}</span></button>`).join("")}</nav>`;
 }
 
-// 订单列表下面按季节分(同 ERP：一季一本账)，点哪季只看哪季；每季后面是单数
+// 订单列表下面按大季分(同 ERP：一季一本账)，点哪季只看哪季；单子里填了特殊需求(订单季节，如 EXTRA)的，缩进列在大季下面；后面是单数
 function seasonNavHtml() {
   const cur = curSeason(), n = {};
-  state.orders.forEach(o => { n[o.season] = (n[o.season] || 0) + 1; });
-  return `<div class="ds-sub ds-seasons">${seasonOptions("").slice().reverse().map(s =>
-    `<button class="ds-item ds-kid ${route.v === "orders" && s === cur ? "on" : ""}" onclick="A.pickSeason(decodeURIComponent('${encodeURIComponent(s).replace(/'/g, "%27")}'))">${esc(s)}<span class="ds-cnt">${n[s] || ""}</span></button>`).join("")}</div>`;
+  state.orders.forEach(o => { n[o.season] = (n[o.season] || 0) + 1; const k = o.season + SUB_SEP + subOf(o); n[k] = (n[k] || 0) + 1; });
+  const enc = s => encodeURIComponent(s).replace(/'/g, "%27");
+  const btn = (sel, label, count, cls, delName) => `<div class="ds-srow"><button class="ds-item ds-kid ${cls || ""} ${route.v === "orders" && sel === cur ? "on" : ""}"
+    onclick="A.pickSeason(decodeURIComponent('${enc(sel)}'))">${esc(label)}<span class="ds-cnt">${count || ""}</span></button>${
+    delName && !count && isAdmin() ? `<button class="ds-sdel" title="删除空季节" aria-label="删除季节${esc(delName)}" onclick="A.delSeasonSb('${enc(delName)}')">×</button>` : ""}</div>`;
+  return `<div class="ds-sub ds-seasons">
+    ${canCreateOrder() ? `<button class="ds-item ds-kid ds-newseason" onclick="A.newSeason()">＋ 新建季节</button>` : ""}
+    ${seasonGroups().map(g => btn(g.base, g.base, n[g.base], "", (state.seasons || []).includes(g.base) ? g.base : "") + (g.subs.length ? `<div class="ds-sub2">${
+      btn(g.base + SUB_SEP, "正常", (n[g.base + SUB_SEP] || 0) + (n[g.base + SUB_SEP + g.base] || 0), "ds-kid2")}${
+      g.subs.map(x => btn(g.base + SUB_SEP + x, x, n[g.base + SUB_SEP + x], "ds-kid2")).join("")}</div>` : "")).join("")}</div>`;
 }
 function sidebarHtml() {
   const m = me();
   const groups = [
     ["总览", [["orders", "订单列表", ICONS.orders]]],
-    ["业务", [...(canCreateOrder() ? [["new", "新建订单", ICONS.plus]] : []), ["chat", "聊天", ICONS.chat]]],
+    // 新建订单只在各季节里点右上角「＋ 新建订单」，侧边栏不再单列
+    ["业务", [["chat", "聊天", ICONS.chat]]],
     ["系统", [
       ...(m.template === "admin" ? [["admin", "管理后台", ICONS.admin]] : []),
       ["notifs", "消息通知", ICONS.bell]

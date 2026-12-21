@@ -65,11 +65,22 @@ function vDetail() {
     const fs = cardFields(s, "quick");
     if (!fs.length) return "";
     const rows = fs.map(f => {
+      if (f.type === "dates") return shipRowsHtml(f, s);
       if (!canEditQuick(o, f, s)) return rowHtml(f, readonlyVal(f));
       const clearBtn = f.lock && f.type !== "dates" && hasValue(o.values[f.k]) ? `<button class="btn mini ghost" onclick="A.clearLocked('${o.id}','${f.k}')">清空</button>` : "";
       return rowHtml(f, `<div class="row-value" style="display:flex;align-items:center;gap:10px" onchange="A.quickSet('${o.id}','${f.k}')">${fieldInput(f, o.values[f.k], "qd-")}${clearBtn}</div>`);
     }).join("");
     return `<div class="card" style="margin-top:14px"><div>${rows}</div></div>`;
+  };
+  // 多次发货：一次一行「发货日期 · 第N次」，最后一行加下一次
+  const shipRowsHtml = (f, s) => {
+    const ds = datesOf(o.values[f.k]), canAdd = canEditQuick(o, f, s) || (f.lock && canEditSection(o, s));
+    const canDel = canAdd && (!f.lock || isAdmin() || isSupervisor());
+    const lab = i => ({ label: ds.length + (canAdd ? 1 : 0) > 1 ? `${f.label} · 第${i + 1}次` : f.label });
+    return ds.map((d, i) => rowHtml(lab(i), `<div class="row-value ship-val"><span class="num">${esc(fmtDate(d))}</span>${canDel
+      ? `<button type="button" class="md-x" title="删除这次" aria-label="删除${esc(fmtDate(d))}" onclick="A.shipDel('${o.id}','${f.k}','${d}')">×</button>` : ""}</div>`)).join("")
+      + (canAdd ? rowHtml(lab(ds.length), `<div class="row-value">${dateFieldHtml("qd-" + f.k + "--add", "", `A.shipAdd('${o.id}','${f.k}')`)}</div>`)
+        : ds.length ? "" : rowHtml(f, readonlyVal(f)));
   };
   const editForm = s => `<div class="grid2">${cardFields(s, "info").map(f => fieldRow(f, o.values[f.k] || "")).join("")}</div>`;
   const photos = normalizePhotos(o.values.img);
@@ -81,7 +92,7 @@ function vDetail() {
   <section class="group g-head">
     <div class="card"><div class="card-pad">
       <div style="display:flex;align-items:center;gap:14px">
-        ${seasonTag(o.season, "flex:none;font-size:14px;padding:5px 12px")}
+        <div style="flex:none;display:flex;flex-direction:column;gap:6px;align-items:flex-start">${seasonTag(o.season, "font-size:14px;padding:5px 12px")}${subTagHtml(o)}</div>
         <div style="flex:1;min-width:0">
           <div style="font-size:20px;font-weight:700;letter-spacing:-.02em">${esc(o.values.styleNo || "")}</div>
           <div style="color:var(--ink-2);margin-top:2px">${esc([o.values.styleName, o.values.style].filter(Boolean).join(" "))}</div>
@@ -101,7 +112,7 @@ function vDetail() {
   <section class="group g-order">
     <div class="group-title"><span class="cat-title">一、订单明细</span>${canEditOrd ? `<button class="btn mini ghost right" onclick="A.toggleBasic()">${editingBasic ? "取消" : "编辑"}</button>` : ""}</div>
     <div class="card">${editingBasic && canEditOrd
-      ? `<label class="field"><span>订单季节</span>${seasonSelectHtml(o.season)}</label>${editForm("order")}
+      ? `${editForm("order")}
          <div class="btn-row"><button class="btn" onclick="A.saveBasic('${o.id}')">保存修改</button></div>`
       : infoRows("order")}</div>
     ${quickCard("order")}
@@ -176,6 +187,20 @@ Object.assign(A, {
     modal({ title: `确认${f.label}：${added ? added.map(fmtDate).join("、") : displayVal({ values: { [key]: val } }, f)}`,
       body: added ? "添加后只有管理员或主管能删除。" : "填写后不可以再次修改。",
       okText: "确认", onOk: save, onCancel: render });
+  },
+  shipAdd(oid, key) {
+    const o = state.orders.find(x => x.id === oid), f = allFieldDefs().find(x => x.k === key), el = $("qd-" + key + "--add");
+    if (!o || !f || !el || !el.value) return;
+    const cur = datesOf(o.values[key]), d = el.value;
+    if (cur.includes(d)) { toast("这个日期已经有了"); return render(); }
+    const save = () => run(() => api("PATCH", "/orders/" + oid, { values: { [key]: [...cur, d].sort() } }), "已添加");
+    if (!f.lock) return save();
+    modal({ title: `确认${f.label}（第${cur.length + 1}次）：${fmtDate(d)}`, body: "添加后只有管理员或主管能删除。", okText: "确认", onOk: save, onCancel: render });
+  },
+  shipDel(oid, key, d) {
+    const o = state.orders.find(x => x.id === oid), f = allFieldDefs().find(x => x.k === key); if (!o || !f) return;
+    confirmDanger(`删除${f.label} ${fmtDate(d)}？`, "删掉这一次发货记录。", () =>
+      run(() => api("PATCH", "/orders/" + oid, { values: { [key]: datesOf(o.values[key]).filter(x => x !== d) } }), "已删除"), "确认删除");
   },
   clearLocked(oid, key) {
     const f = allFieldDefs().find(x => x.k === key); if (!f) return;

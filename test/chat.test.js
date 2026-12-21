@@ -36,7 +36,8 @@ async function call(m,p,t,b){const h={"Content-Type":"application/json"};if(t)h.
   const ns=await call("POST","/seasons",aT,{name:"SS2099"});
   ok(ns.status===200&&ns.j.includes("SS2099"),"管理员新增季节");
   ok((await call("POST","/seasons",aT,{name:"SS2099"})).status===400,"不能新增同名季节");
-  ok((await call("POST","/seasons",wT,{name:"SS2100"})).status===403,"非管理员不能新增季节");
+  ok((await call("POST","/seasons",wT,{name:"SS2100"})).status===200,"能建订单的人也能新建季节(侧边栏「＋ 新建季节」)");
+  await call("DELETE","/seasons/SS2100",aT);
   const so=await call("POST","/orders",aT,{season:"SS2099",values:{styleNo:"SEASON-1"}});
   ok(so.status===200,"用新季节建单");
   ok((await call("DELETE","/seasons/SS2099",aT)).status===400,"季节使用中不可删除");

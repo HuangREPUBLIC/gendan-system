@@ -54,7 +54,7 @@ async function apiAs(phone, method, p, body) {
 
   // ---- 季节筛选用自动生成选项 ----
   const y = new Date().getFullYear();
-  const opts = [...doc.querySelectorAll(".ds-seasons .ds-kid")].map(b => b.firstChild.textContent);
+  const opts = [...doc.querySelectorAll(".ds-seasons > .ds-srow > .ds-kid")].map(b => b.firstChild.textContent);
   ok(opts.includes("SS" + (y + 1)) && opts.includes("FW" + (y + 1)) && !doc.querySelector(".filters .f-season"), "季节在侧边栏切换、含未来季节；筛选里不再有季节下拉");
   A.openSeasonSheet();
   ok(doc.querySelectorAll(".ss-list .ss-item").length === opts.length && !!doc.querySelector(".season-switch"), "手机标题是季节按钮，点开列出全部季节");
@@ -334,7 +334,7 @@ async function apiAs(phone, method, p, body) {
   ok(!!doc.getElementById("qd-shipDate--add") && doc.getElementById("qd-shipDate--add").type === "date", "发货日期在详情页直接可点选(不用进编辑页)");
   A.toggleBasic(); await sleep(150);
   ok(!app().includes('id="nf-deadline"') && !app().includes('id="nf-shipDate"'), "编辑表单里不再重复出现订单交期/发货日期");
-  ok(!!doc.getElementById("qd-deadline") && !!doc.getElementById("qd-shipDate"), "编辑模式下日期字段仍在详情页可直接点选");
+  ok(!!doc.getElementById("qd-deadline") && !!doc.getElementById("qd-shipDate--add"), "编辑模式下日期字段仍在详情页可直接点选");
   A.toggleBasic(); await sleep(150); // 退出编辑模式，不保存
   doc.getElementById("qd-deadline").value = "2026-09-01";
   doc.getElementById("qd-deadline").dispatchEvent(new window.Event("change", { bubbles: true })); await sleep(400);

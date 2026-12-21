@@ -7,15 +7,16 @@ function vNew() {
   if (!photoDraft.img) photoDraft.img = [];
   // 日期默认今天，但填后锁定的(发货日期等)不能默认
   const defVal = f => (f.type === "date" && !f.lock) ? todayStr()
+    : f.k === "subSeason" ? seasonForNew(filt.season).sub
     : (f.k === "sales" && me().template === "sales" ? me().id : "");
   return `<section class="group">
     <div class="group-title">订单明细</div>
     <div class="card">
       ${filt.season
         // 同 ERP：在哪一季里点新建就建在哪一季，不用再选；一个季节都没有时才出下拉
-        ? `<div class="field new-season"><span>订单季节</span><div>${seasonTag(filt.season)}<span class="row-sub">新订单建在当前季节，要换季节先在${
-            "左侧或顶部"}切换</span></div><input type="hidden" id="nf-season" value="${esc(filt.season)}"></div>`
-        : `<label class="field"><span>订单季节</span>${seasonSelectHtml("")}</label>`}
+        ? `<div class="field new-season"><span>季节</span><div>${seasonTag(seasonForNew(filt.season).season)}<span class="row-sub">新订单建在当前季节，要换季节先在${
+            "左侧或顶部"}切换</span></div><input type="hidden" id="nf-season" value="${esc(seasonForNew(filt.season).season)}"></div>`
+        : `<label class="field"><span>季节</span>${seasonSelectHtml("")}</label>`}
       <div class="grid2">${scalars("order").map(f => fieldRow(f, defVal(f))).join("")}</div>
     </div></section>
   <section class="group">
@@ -50,7 +51,7 @@ Object.assign(A, {
   async createOrder() {
     if (photosBlocked("img")) return;
     const season = ($("nf-season").value || "").trim();
-    if (!season) return toast("请选择订单季节");
+    if (!season) return toast("请选择季节");
     const values = {}; A.collectScalars("order", values); A.collectScalars("production", values);
     if (!values.styleNo && !values.styleName) return toast("请至少填写货号或款式名");
     try { await api("POST", "/orders", { season, values }); photoDraft = {}; await refresh(); go("orders"); toast("订单已创建"); }

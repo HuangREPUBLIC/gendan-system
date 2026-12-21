@@ -22,7 +22,7 @@
     },
     "win": {
       "artifactName": "Daka-${version}-${arch}-${target}.${ext}",
-      "signAndEditExecutable": false
+      "signAndEditExecutable": true
     },
     "nsis": {
       "oneClick": true,

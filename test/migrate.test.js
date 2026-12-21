@@ -33,6 +33,29 @@ ok(has("users", ["scope", "scope_factories"]), "users 表补上 scope / scope_fa
 ok(has("notifications", ["actor_name", "order_label", "what", "actor_id", "merged"]), "notifications 表补上 actor_name / order_label / what / actor_id / merged 列");
 ok(has("messages", ["attachment"]), "messages 表补上 attachment 列");
 
+// 2026-12 数据升级：发货日期转数组、加追加数量/季节字段、「FW2728 EXTRA」并进「FW2728」，连跑两次结果不变
+const DIR2 = fs.mkdtempSync(path.join(os.tmpdir(), "daka-migrate2-"));
+const r2 = spawnSync(process.execPath, ["-e", `
+  const d = require(${JSON.stringify(dbPath)});
+  d.setSetting("fields", { order: [{ k: "sales", label: "业务员", type: "user-sales", core: true }, { k: "styleNo", label: "货号", type: "text" }, { k: "qty", label: "数量", type: "number" }],
+    production: [{ k: "shipDate", label: "发货日期", type: "date", quick: true, lock: true }] });
+  d.setSetting("seasons", ["SS2027", "FW2728 EXTRA"]);
+  const ins = d.db.prepare("INSERT INTO orders(id,season,created_by,created_at,updated_at,data) VALUES(?,?,?,?,?,?)");
+  ins.run("a", "FW2728 EXTRA", "u", 1, 1, JSON.stringify({ values: { styleNo: "X1", shipDate: "2026/7/28" } }));
+  ins.run("b", "SS2027", "u", 1, 1, JSON.stringify({ values: { styleNo: "X2", shipDate: "" } }));
+  d.ensureDefaults(); d.ensureDefaults();
+  const o = id => { const r = d.db.prepare("SELECT season, data FROM orders WHERE id = ?").get(id); return { season: r.season, values: JSON.parse(r.data).values }; };
+  console.log(JSON.stringify({ fields: d.getSetting("fields"), seasons: d.getSetting("seasons"), a: o("a"), b: o("b") }));
+`], { encoding: "utf8", env: Object.assign({}, process.env, { DATA_DIR: DIR2 }) });
+ok(r2.status === 0, "12 月数据升级连跑两次不报错" + (r2.status ? "：" + r2.stderr.slice(-300) : ""));
+const m = JSON.parse(r2.stdout.trim().split("\n").pop() || "{}");
+const fk = (m.fields ? [...m.fields.order, ...m.fields.production] : []);
+ok(fk.find(f => f.k === "shipDate").type === "dates" && fk.findIndex(f => f.k === "qtyAdd") === fk.findIndex(f => f.k === "qty") + 1, "发货日期改成可填多次，追加数量紧跟数量");
+ok(fk.filter(f => f.k === "subSeason").length === 1 && fk.find(f => f.k === "subSeason").label === "季节", "加了一次每单自己的「季节」");
+ok(m.a.season === "FW2728" && m.a.values.subSeason === "FW2728 EXTRA" && m.a.values.shipDate.join() === "2026-07-28", "EXTRA 的单并进 FW2728，原名记在单子的季节里，老发货日期转成标准格式");
+ok(Array.isArray(m.b.values.shipDate) && !m.b.values.shipDate.length && m.seasons.join() === "SS2027,FW2728", "空发货日期变空数组；季节列表只剩 SS2027、FW2728");
+fs.rmSync(DIR2, { recursive: true, force: true });
+
 fs.rmSync(DATA_DIR, { recursive: true, force: true });
 console.log(`\n结果：PASS ${pass}, FAIL ${fail}`);
 process.exit(fail ? 1 : 0);

@@ -36,13 +36,16 @@ function cleanOrderValues(v, old) {
   }
   return v;
 }
-// 货号全系统不能重复(不分大小写、去首尾空格)；返回已占用这个货号的订单
+// 同一季节、同一订单季节里货号不能重复(不分大小写、去首尾空格)；同款翻单放到别的订单季节(如 EXTRA)就可以再出现
 const normStyleNo = s => String(s || "").trim().toUpperCase();
-function styleNoTaken(styleNo, exceptId) {
+const normSub = s => String(s || "").trim().toUpperCase();
+function styleNoTaken(styleNo, season, subSeason, exceptId) {
   const n = normStyleNo(styleNo); if (!n) return null;
-  return db.prepare("SELECT id, season FROM orders WHERE UPPER(TRIM(json_extract(data,'$.values.styleNo'))) = ? AND id <> ?")
-    .get(n, exceptId || "") || null;
+  return db.prepare(`SELECT id, season FROM orders WHERE UPPER(TRIM(json_extract(data,'$.values.styleNo'))) = ? AND season = ?
+    AND UPPER(TRIM(COALESCE(json_extract(data,'$.values.subSeason'),''))) = ? AND id <> ?`)
+    .get(n, season, normSub(subSeason), exceptId || "") || null;
 }
+const dupMsg = (styleNo, season, sub) => `货号「${String(styleNo).trim()}」在 ${season}${String(sub || "").trim() ? "（" + String(sub).trim() + "）" : ""} 里已经有了，不能重复`;
 
 function sectionOfKey(key) {
   if (key === "mainLog" || key.startsWith("sub:")) return "production";
@@ -94,7 +97,7 @@ function orderLabel(o) {
   return v.styleNo || v.styleName || o.id;
 }
 const fieldLabelOf = key => (fieldOf(key) || {}).label || key;
-function changeLabelOf(key) { return key === "season" ? "订单季节" : fieldLabelOf(key); }
+function changeLabelOf(key) { return key === "season" ? "季节" : fieldLabelOf(key); }
 const fieldTypeOf = key => key === "season" ? "season" : ((fieldOf(key) || {}).type || null);
 // 2026-08-15 -> 2026年8月15日
 function fmtDateVal(v) {
@@ -182,8 +185,7 @@ router.post("/orders", (req, res) => {
   const { season, values } = req.body || {};
   const v = cleanOrderValues(values);
   if (!v.styleNo && !v.styleName) return res.status(400).json({ error: "请至少填写货号或款式名" });
-  const taken = styleNoTaken(v.styleNo);
-  if (taken) return res.status(409).json({ error: `货号「${v.styleNo}」已存在（${taken.season}），不能重复` });
+  if (styleNoTaken(v.styleNo, season || "未分季", v.subSeason)) return res.status(409).json({ error: dupMsg(v.styleNo, season || "未分季", v.subSeason) });
   if (A.roleTemplate(req.user.role) === "sales" && !v.sales) v.sales = req.user.id;
   const id = uid(), now = Date.now();
   db.prepare("INSERT INTO orders(id,season,created_by,created_at,updated_at,data) VALUES(?,?,?,?,?,?)")
@@ -200,8 +202,9 @@ router.post("/orders/import", (req, res) => {
   const seen = new Set(), dups = [];
   for (const r of rows) {
     const n = normStyleNo(r && r.values && r.values.styleNo); if (!n) continue;
-    if (seen.has(n) || styleNoTaken(n)) dups.push(String(r.values.styleNo).trim());
-    seen.add(n);
+    const season = String(r.season || "").trim() || "未分季", sub = r.values.subSeason, key = [season, normSub(sub), n].join("\n");
+    if (seen.has(key) || styleNoTaken(n, season, sub)) dups.push(String(r.values.styleNo).trim());
+    seen.add(key);
   }
   if (dups.length) return res.status(409).json({ error: `货号重复，未导入：${[...new Set(dups)].join("、")}`, duplicates: [...new Set(dups)] });
   const now = Date.now();
@@ -261,10 +264,11 @@ router.patch("/orders/:id", withOrder, (req, res) => {
         return res.status(403).json({ error: `无权修改「${section === "order" ? "一、订单明细" : "二、生产明细"}」的内容` });
       }
     }
-    if (values.styleNo !== undefined && normStyleNo(values.styleNo) !== normStyleNo(o.data.values.styleNo)) {
-      const taken = styleNoTaken(values.styleNo, o.id);
-      if (taken) return res.status(409).json({ error: `货号「${String(values.styleNo).trim()}」已存在（${taken.season}），不能重复` });
-    }
+    const nextNo = values.styleNo !== undefined ? values.styleNo : o.data.values.styleNo;
+    const nextSub = values.subSeason !== undefined ? values.subSeason : o.data.values.subSeason;
+    // 货号或订单季节变了才查，原本就重复的老单照常能保存
+    if ((normStyleNo(nextNo) !== normStyleNo(o.data.values.styleNo) || normSub(nextSub) !== normSub(o.data.values.subSeason))
+      && styleNoTaken(nextNo, o.season, nextSub, o.id)) return res.status(409).json({ error: dupMsg(nextNo, o.season, nextSub) });
     o.data.values = Object.assign({}, o.data.values, cleanOrderValues(values, o.data.values));
   }
   saveOrder(o);

@@ -943,3 +943,23 @@ html.lb-open,html.lb-open body{overflow:hidden}
   .tbl th{font-weight:600;background:var(--bg)}
 }
 .new-season>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
+
+/* 详情页一次发货一行 */
+.ship-val{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+/* 订单季节(特殊需求)标签，跟在季节标签后面 */
+.tag.subseason{background:#fff4e5;color:#a35a00;margin-left:4px}
+/* 侧边栏：新建季节、季节下面的特殊需求、空季节删除 */
+.ds-newseason{color:var(--blue-2)}
+.ds-srow{position:relative;display:flex;align-items:center}
+.ds-srow>.ds-item{flex:1;min-width:0}
+.ds-sdel{position:absolute;right:4px;border:0;background:none;color:var(--ink-2);width:22px;height:22px;border-radius:4px;cursor:pointer;opacity:0}
+.ds-srow:hover .ds-sdel,.ds-sdel:focus-visible{opacity:1}
+.ds-sdel:hover{background:rgba(0,0,0,.06);color:#c0392b}
+.ds-srow:hover .ds-cnt{visibility:hidden}
+.ds-sub2{margin:0 0 2px 12px;padding-left:8px;border-left:1px solid var(--line)}
+.ds-item.ds-kid2{padding:5px 10px;font-size:var(--fs-cap)}
+.nb-txt{display:none}
+@media(min-width:1024px){
+  .nav-btn.plus{display:inline-flex;align-items:center;gap:4px;font-size:var(--fs-sub);font-weight:600;padding:7px 14px;border:1px solid var(--blue-2);border-radius:var(--radius-sm)}
+  .nb-txt{display:inline}
+}

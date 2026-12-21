@@ -132,7 +132,7 @@ Object.assign(A, {
     try {
       await ensureXlsx("正在生成模板…");
       const cols = importScalars();
-      const head = ["季节", ...cols.map(f => f.label)];
+      const head = ["季节", ...cols.map(f => f.k === "subSeason" ? "特殊需求" : f.label)];
       const names = tpl => state.users.filter(u => u.template === tpl).map(u => u.name);
       const later = new Date(Date.now() + 30 * 86400000), pad = x => String(x).padStart(2, "0");
       const sampleOf = f => f.k === "styleNo" ? "SS27-T001" : f.k === "styleName" ? "女装印花短袖T恤" : f.k === "qty" ? "1200"
@@ -235,14 +235,15 @@ Object.assign(A, {
       "款式": "style", "数量": "qty", "件数": "qty", "订单数量": "qty", "下单数量": "qty", "款式描述": "desc", "描述": "desc",
       "订单交期": "deadline", "交期": "deadline", "交货期": "deadline", "交货日期": "deadline", "货期": "deadline",
       "发货日期": "shipDate", "追加数量": "qtyAdd", "追加": "qtyAdd", "出货日期": "shipDate", "业务员": "sales", "业务": "sales", "下厂员": "follower", "跟单员": "follower",
-      "季节": "_season", "订单季节": "_season", "季度": "_season",
+      "季节": "_season", "季度": "_season", "特殊需求": "subSeason", "订单季节": "subSeason",
       "服装工厂": "factory", "生产厂": "factory", "加工厂": "factory",  // 旧表头
       "面料工厂1": "fabricFactory1", "面料工厂2": "fabricFactory2", "面料工厂": "fabricFactory1", "面料厂": "fabricFactory1",
       "绣花工厂": "embFactory", "绣花厂": "embFactory", "印花工厂": "printFactory", "印花厂": "printFactory", "绣印工厂": "embFactory"
     };
     Object.keys(alias).forEach(h => {
       const k = normHeader(h);
-      if (!m[k] && (alias[h] === "_season" || known.has(alias[h]))) m[k] = alias[h];
+      // 表头「季节」永远指侧边栏那个季节(ERP 导出的就是它)，不让同名的订单字段抢走
+      if (alias[h] === "_season" || (!m[k] && known.has(alias[h]))) m[k] = alias[h];
     });
     return m;
   },
@@ -262,7 +263,7 @@ Object.assign(A, {
     for (let i = hi + 1; i < grid.length; i++) {
       const cells = grid[i] || [];
       if (!cells.some(c => String(c == null ? "" : c).trim())) continue;
-      const values = {}, warn = []; let season = filt.season || "";  // 表里没写季节就归当前季
+      const values = {}, warn = []; let season = seasonForNew(filt.season).season;  // 表里没写季节就归当前季
       keys.forEach((key, j) => {
         const v = String(cells[j] == null ? "" : cells[j]).trim();
         if (!v || !key) return;
