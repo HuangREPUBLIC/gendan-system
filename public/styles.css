@@ -740,6 +740,8 @@ html.lb-open,html.lb-open body{overflow:hidden}
     transition:background-color 140ms ease, color 140ms ease}
   .dh-icon:hover{background:var(--bg);color:var(--ink)}
   .dh-icon svg{width:20px;height:20px}
+  .dh-icon.spin svg{animation:dh-spin .7s linear infinite}
+  @keyframes dh-spin{to{transform:rotate(360deg)}}
   .dh-icon .badge{position:absolute;top:3px;right:2px}
   .dh-user-wrap{position:relative;padding-left:12px;border-left:.5px solid var(--line)}
   .dh-user{display:flex;align-items:center;gap:8px;padding:4px 8px 4px 4px;border:0;background:none;cursor:pointer;
