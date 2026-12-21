@@ -22,9 +22,11 @@ function pageMeta() {
   const back = (label, fn) => `<button class="nav-btn" onclick="${fn}">‹ ${esc(label)}</button>`;
   const crumb = (label, fn) => ({ label, fn });
   switch (route.v) {
-    case "orders": return { title: "订单",
+    // 手机上标题就是季节切换按钮(电脑上季节在侧边栏，标题照旧写「订单」)
+    case "orders": return { title: "订单", titleHtml: `<span class="nt-desk">订单</span><button type="button" class="season-switch" onclick="A.openSeasonSheet()"
+      aria-label="切换季节，当前 ${esc(curSeason())}">${esc(curSeason() || "选择季节")}<span class="ss-caret" aria-hidden="true">▾</span></button>`,
       right: canCreateOrder() ? `<button class="nav-btn plus" title="新建订单" onclick="go('new')">＋</button>` : "" };
-    case "new": return { title: "新建订单", left: back("订单", "go('orders')"), crumb: crumb("订单", "go('orders')") };
+    case "new": return { title: filt.season ? `新建订单 · ${filt.season}` : "新建订单", left: back("订单", "go('orders')"), crumb: crumb("订单", "go('orders')") };
     case "detail": return { title: "订单详情", left: back("订单", "go('orders')"), crumb: crumb("订单", "go('orders')") };
     case "chat": return state.chat.activeId
       ? { title: (state.chat.contact && state.chat.contact.name) || "聊天", left: back("聊天", "A.closeChat()"), crumb: crumb("聊天", "A.closeChat()") }
@@ -86,8 +88,7 @@ function seasonNavHtml() {
   const cur = curSeason(), n = {};
   state.orders.forEach(o => { n[o.season] = (n[o.season] || 0) + 1; });
   return `<div class="ds-sub ds-seasons">${seasonOptions("").slice().reverse().map(s =>
-    `<button class="ds-item ds-kid ${route.v === "orders" && s === cur ? "on" : ""}" onclick="A.pickSeason(decodeURIComponent('${encodeURIComponent(s).replace(/'/g, "%27")}'))">${esc(s)}<span class="ds-cnt">${n[s] || ""}</span></button>`).join("")}
-    <button class="ds-item ds-kid ${route.v === "orders" && !cur ? "on" : ""}" onclick="A.pickSeason('')">全部季节</button></div>`;
+    `<button class="ds-item ds-kid ${route.v === "orders" && s === cur ? "on" : ""}" onclick="A.pickSeason(decodeURIComponent('${encodeURIComponent(s).replace(/'/g, "%27")}'))">${esc(s)}<span class="ds-cnt">${n[s] || ""}</span></button>`).join("")}</div>`;
 }
 function sidebarHtml() {
   const m = me();
@@ -141,7 +142,7 @@ function deskUserHtml() {
       <div class="dh-menu" role="menu">
         <div class="dh-who"><div class="dh-who-name">${esc(m.name)}</div><div class="dh-who-sub">${esc([m.phone, roleLabelOf(m)].filter(Boolean).join(" · "))}</div></div>
         <button role="menuitem" onclick="go('account')">${ICONS.account}个人中心</button>
-        ${isStandalone() ? "" : `<button role="menuitem" onclick="A.toggleUserMenu();A.install()">${ICONS.desktop}安装到电脑</button>`}
+        ${isStandalone() || /Electron\//.test(navigator.userAgent) ? "" : `<button role="menuitem" onclick="A.toggleUserMenu();location.href='/download/Daka-Setup.exe'">${ICONS.desktop}安装到电脑</button>`}
         <button role="menuitem" class="danger" onclick="A.toggleUserMenu();A.logout()">${ICONS.logout}退出登录</button>
       </div>` : ""}</div>`;
 }
@@ -169,7 +170,7 @@ function render() {
     ${meta.crumb ? `<nav class="dbreadcrumb"><button class="dbc-link" onclick="${meta.crumb.fn}">${esc(meta.crumb.label)}</button><span class="dbc-sep">›</span><span class="dbc-current">${esc(meta.title)}</span></nav>` : ""}
     <header class="navbar"><div class="navbar-in">
       <div class="nav-slot">${meta.left || ""}</div>
-      <h1 class="nav-title">${esc(meta.title)}</h1>${route.v === "orders" ? `
+      <h1 class="nav-title">${meta.titleHtml || esc(meta.title)}</h1>${route.v === "orders" ? `
       <label class="dh-search nav-search"><span class="dh-sic">${ICONS.search}</span>
         <input class="dh-input" id="dh-kw" type="search" autocomplete="off" placeholder="搜索货号 / 款式名" value="${esc(filt.kw)}"
           oninput="A.setDeskKw(this.value)"></label>` : ""}
@@ -178,4 +179,7 @@ function render() {
     ${tabbarHtml()}
     <main class="page${route.v === "chat" && state.chat.activeId ? " chat-full" : ""}" data-view="${route.v}">${
       (views[route.v] || vOrders)()}</main>`;
+  // 手机上进度条放不下会横滑：滚到当前这一步
+  const step = document.querySelector(".steps [aria-current]");
+  if (step) step.parentElement.scrollLeft = step.offsetLeft - step.parentElement.clientWidth / 2;
 }

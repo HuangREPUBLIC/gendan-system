@@ -21,7 +21,7 @@ function renderModal() {
       : o.input ? `<input class="in" id="m-input" style="margin-top:14px" ${o.password ? 'type="password"' : ""}>` : ""}
     <div class="m-actions">
       <button class="btn ghost" onclick="A.modalCancel()">取消</button>
-      <button class="btn ${o.danger ? "danger" : ""}" onclick="A.modalOk()">${esc(o.okText || "确定")}</button>
+      ${o.cancelOnly ? "" : `<button class="btn ${o.danger ? "danger" : ""}" onclick="A.modalOk()">${esc(o.okText || "确定")}</button>`}
     </div></div>`;
   if (o.input) { const i = $("m-input"); i.value = o.value || ""; i.focus(); }
   mask.classList.add("show");

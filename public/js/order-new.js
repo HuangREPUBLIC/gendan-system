@@ -11,7 +11,11 @@ function vNew() {
   return `<section class="group">
     <div class="group-title">订单明细</div>
     <div class="card">
-      <label class="field"><span>订单季节</span>${seasonSelectHtml(filt.season || "")}</label>
+      ${filt.season
+        // 同 ERP：在哪一季里点新建就建在哪一季，不用再选；一个季节都没有时才出下拉
+        ? `<div class="field new-season"><span>订单季节</span><div>${seasonTag(filt.season)}<span class="row-sub">新订单建在当前季节，要换季节先在${
+            "左侧或顶部"}切换</span></div><input type="hidden" id="nf-season" value="${esc(filt.season)}"></div>`
+        : `<label class="field"><span>订单季节</span>${seasonSelectHtml("")}</label>`}
       <div class="grid2">${scalars("order").map(f => fieldRow(f, defVal(f))).join("")}</div>
     </div></section>
   <section class="group">

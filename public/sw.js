@@ -1,5 +1,5 @@
 // 改动前端后升级版本号，旧缓存会被清掉
-const CACHE = "daka-v20";
+const CACHE = "daka-v22";
 const SHELL = ["/", "/index.html", "/styles.css",
   "/js/state.js", "/js/utils.js", "/js/perms.js", "/js/api.js", "/js/modal.js", "/js/fields.js",
   "/js/layout.js", "/js/photos.js", "/js/lightbox.js", "/js/auth.js", "/js/order-list.js", "/js/order-new.js",
@@ -20,7 +20,7 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   // 只处理本站 GET；API、上传一律走网络
   if (req.method !== "GET" || url.origin !== location.origin ||
-      url.pathname.startsWith("/api") || url.pathname.startsWith("/uploads")) return;
+      url.pathname.startsWith("/api") || url.pathname.startsWith("/uploads") || url.pathname.startsWith("/download")) return;
   // 网络优先，离线时用缓存
   e.respondWith(
     fetch(req).then((res) => {

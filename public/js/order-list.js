@@ -44,9 +44,9 @@ const qtyText = o => esc(o.values.qty || "-") + (numOf(o.values.qtyAdd) ? `<span
 // 当前季节：没选过就取上次看的；上次的没了取最新建的那单所在季节
 function curSeason() {
   if (filt.season === null) {
-    let s = null; try { s = localStorage.getItem("daka_season"); } catch (e) { }  // "" = 上次选了全部季节
+    let s = null; try { s = localStorage.getItem("daka_season"); } catch (e) { }
     const list = seasonOptions("");
-    if (s && !list.includes(s)) s = null;
+    if (!s || !list.includes(s)) s = null;  // 不再有「全部季节」，永远在某一季里
     if (s === null) {
       const newest = state.orders.reduce((a, o) => !a || o.createdAt > a.createdAt ? o : a, null);
       s = newest ? newest.season : list[list.length - 1] || "";
@@ -143,7 +143,6 @@ function vOrders() {
     <div class="card"><div class="filters">
       <input class="in f-kw" id="flt-kw" type="search" enterkeyhint="search" autocomplete="off" placeholder="搜货号 / 款式名" value="${esc(filt.kw)}" oninput="A.setFKw(this.value)">
       <div class="f-chips">
-      <select class="in f-season${filt.season ? " on" : ""}" aria-label="按季节筛选" onchange="A.setF('season',this.value)"><option value="">全部季节</option>${opt(seasonOptions("").map(s => [s, s]), filt.season)}</select>
       ${hidePeopleFilter("sales") ? "" : `<select class="in${filt.sales ? " on" : ""}" aria-label="按业务员筛选" onchange="A.setF('sales',this.value)"><option value="">全部业务员</option>${opt(peopleOpts("sales", "sales"), filt.sales)}</select>`}
       ${hidePeopleFilter("follower") ? "" : `<select class="in${filt.follower ? " on" : ""}" aria-label="按下厂员筛选" onchange="A.setF('follower',this.value)"><option value="">全部下厂员</option>${opt(peopleOpts("follower", "follower"), filt.follower)}</select>`}
       ${lockedFactories ? `<select class="in on" aria-label="按工厂筛选" disabled title="只能看这些工厂的订单"><option>工厂：${esc(lockedFactories.join("、"))}</option></select>`
@@ -179,6 +178,15 @@ Object.assign(A, {
     filt[k] = v; listLimit = LIST_PAGE;
     if (k === "season") try { localStorage.setItem("daka_season", v); } catch (e) { }
     render();
+  },
+  // 手机：点标题弹出季节列表
+  openSeasonSheet() {
+    const cur = curSeason(), n = {};
+    state.orders.forEach(o => { n[o.season] = (n[o.season] || 0) + 1; });
+    const item = (s, label) => `<button type="button" class="ss-item${s === cur ? " on" : ""}" onclick="A.modalCancel();A.pickSeason(decodeURIComponent('${encodeURIComponent(s).replace(/'/g, "%27")}'))">
+      <span>${esc(label)}</span><span class="ss-cnt">${n[s] ? n[s] + " 单" : ""}</span>${s === cur ? `<span class="ss-ok">✓</span>` : ""}</button>`;
+    modal({ title: "切换季节", cancelOnly: true, html: `<div class="ss-list">${
+      seasonOptions("").slice().reverse().map(s => item(s, s)).join("")}</div>` });
   },
   // 侧边栏点季节：进这一季的订单
   pickSeason(s) { if (route.v === "orders") { A.setF("season", s); window.scrollTo(0, 0); } else { filt.season = s; try { localStorage.setItem("daka_season", s); } catch (e) { } listLimit = LIST_PAGE; go("orders"); } },

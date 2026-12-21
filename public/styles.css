@@ -302,6 +302,26 @@ textarea.in{min-height:92px;resize:vertical;line-height:1.45}
 .filters{padding:12px 16px}
 .f-kw{border-radius:var(--radius-pill);padding-left:16px}
 .nav-search{display:none}
+/* 手机标题 = 季节切换按钮 */
+.nt-desk{display:none}
+.season-switch{display:inline-flex;align-items:center;gap:4px;border:0;background:var(--blue-bg,#eaf2fb);color:var(--blue-2);
+  font:inherit;font-weight:700;padding:6px 12px;border-radius:var(--radius-pill);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.season-switch:active{opacity:.7}
+.ss-caret{font-size:.7em;opacity:.8}
+.ss-list{display:flex;flex-direction:column;max-height:55vh;overflow-y:auto;margin:0 -4px}
+.ss-item{display:flex;align-items:center;gap:10px;border:0;background:none;font:inherit;text-align:left;padding:13px 8px;
+  border-bottom:.5px solid var(--line);cursor:pointer;color:var(--ink)}
+.ss-item:last-child{border-bottom:0}
+.ss-item.on{color:var(--blue-2);font-weight:700}
+.ss-cnt{margin-left:auto;font-size:var(--fs-cap);color:var(--ink-2);font-weight:400}
+.ss-ok{width:16px;color:var(--blue-2)}
+/* 手机上多次发货列表占满整行，删除按钮好按 */
+@media(max-width:1023px){
+  .multidates{align-items:stretch}
+  .md-list{max-width:none}
+  .md-x{width:32px;height:32px}
+  .md-add{align-self:flex-end}
+}
 .f-chips{display:flex;gap:8px;margin:10px -16px 0;padding:0 16px 2px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;
   scroll-padding:0 16px}
 .f-chips::-webkit-scrollbar{display:none}
@@ -780,7 +800,8 @@ html.lb-open,html.lb-open body{overflow:hidden}
   .filters{display:block}
   .f-kw{display:none}
   /* 电脑上季节在侧边栏选，搜索框挪到「订单」标题旁边 */
-  .f-season{display:none}
+  .season-switch{display:none}
+  .nt-desk{display:inline}
   .nav-title{flex:0 0 auto}
   .navbar-in .nav-search{display:flex;margin-left:18px;flex:1;max-width:360px}
   .navbar-in .nav-slot.right{margin-left:auto}
@@ -919,3 +940,4 @@ html.lb-open,html.lb-open body{overflow:hidden}
   .nav-title{font-size:var(--fs-xl);font-weight:600;letter-spacing:0}
   .tbl th{font-weight:600;background:var(--bg)}
 }
+.new-season>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}

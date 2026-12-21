@@ -127,8 +127,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   ok(chenNow.scope === "factory" && chenNow.scopeFactories.join() === "宏发制衣厂" && app().includes("只看工厂：宏发制衣厂"), "勾选保存后生效，下拉里写明只看哪个工厂");
   await A.setUserScope(chenU.id, ""); await sleep(400);
 
-  // 新建订单（季节下拉）
-  window.go("new"); await sleep(200);
+  // 新建订单：在某一季里新建不用选季节，直接建在这一季
+  window.eval("filt.season = 'FW2026'"); window.go("new"); await sleep(200);
+  ok(doc.getElementById("nf-season").type === "hidden" && doc.getElementById("nf-season").value === "FW2026", "在某一季里新建订单不用再选季节");
+  // 没有当前季节(后台一个季节都没有)时才出季节下拉
+  window.eval("filt.season = ''"); window.go("new"); await sleep(200);
   const seasonSel = doc.getElementById("nf-season");
   ok(seasonSel && seasonSel.tagName === "SELECT", "季节是下拉");
   const y = new Date().getFullYear();

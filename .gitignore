@@ -8,3 +8,5 @@ data/
 # 本地参考资料，不开源
 跟单打卡系统-需求文档.md
 gendan-daka.html
+desktop/node_modules/
+desktop/dist/

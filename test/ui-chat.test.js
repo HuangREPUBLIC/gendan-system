@@ -54,9 +54,11 @@ async function apiAs(phone, method, p, body) {
 
   // ---- 季节筛选用自动生成选项 ----
   const y = new Date().getFullYear();
-  const filterSel = doc.querySelector(".filters select");
-  const opts = [...filterSel.options].map(o => o.value);
-  ok(opts.includes("SS" + (y + 1)) && opts.includes("FW" + (y + 1)), "季节筛选含未来季节(不再锁死在已有订单)");
+  const opts = [...doc.querySelectorAll(".ds-seasons .ds-kid")].map(b => b.firstChild.textContent);
+  ok(opts.includes("SS" + (y + 1)) && opts.includes("FW" + (y + 1)) && !doc.querySelector(".filters .f-season"), "季节在侧边栏切换、含未来季节；筛选里不再有季节下拉");
+  A.openSeasonSheet();
+  ok(doc.querySelectorAll(".ss-list .ss-item").length === opts.length && !!doc.querySelector(".season-switch"), "手机标题是季节按钮，点开列出全部季节");
+  A.modalCancel();
 
   // ---- 独立的工厂搜索框：跟季节筛选一样是从已有工厂列表里选，不是手打 ----
   const factorySel = [...doc.querySelectorAll(".filters select")].find(s =>
@@ -151,7 +153,7 @@ async function apiAs(phone, method, p, body) {
   doc.getElementById("ns-name").value = "SS2099UI";
   await A.addSeason(); await sleep(500);
   ok(st().seasons.includes("SS2099UI"), "通过界面新增季节");
-  window.go("new"); await sleep(300);
+  window.eval("filt.season = ''"); window.go("new"); await sleep(300);
   const newSeasonSel = doc.getElementById("nf-season");
   ok(newSeasonSel && [...newSeasonSel.options].some(o => o.value === "SS2099UI"), "新增的季节出现在新建订单的季节下拉里");
   window.go("admin"); await sleep(400);
