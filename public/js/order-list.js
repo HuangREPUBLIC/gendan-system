@@ -50,8 +50,8 @@ function curSeason() {
     if (!s || !seasonSelValid(s)) s = null;  // 不再有「全部季节」，永远在某一季里
     if (s === null) {
       const newest = state.orders.reduce((a, o) => !a || o.createdAt > a.createdAt ? o : a, null);
-      const g = seasonGroups()[0];
-      s = newest ? newest.season : g ? g.base : "";
+      const g = seasonOptions("").slice(-1)[0];
+      s = newest ? newest.season : g || "";
     }
     filt.season = s;
   }

@@ -301,6 +301,7 @@ async function call(method, path, token, body) {
   ok((await call("POST", "/orders", sT, { season: "SS2027", values: { styleNo: " lock-1 " } })).status === 409, "同一季节不能新建同货号(不分大小写、去空格)");
   ok((await call("POST", "/orders", sT, { season: "SS2027", values: { styleNo: "LOCK-1", subSeason: "EXTRA" } })).status === 200, "同款翻单：同季节里填了别的季节(EXTRA)就能再出现");
   ok((await call("POST", "/orders", sT, { season: "FW2027", values: { styleNo: "LOCK-1" } })).status === 200, "别的季节可以有同货号");
+  ok((await call("POST", "/orders", sT, { season: "SS2027", values: { styleNo: "LOCK-1", subSeason: "SS2027" } })).status === 409, "单子的季节填成所在季节，等于没填，照样算重复");
   const impDup = await call("POST", "/orders/import", sT, { orders: [{ season: "SS2027", values: { styleNo: "DUP-A" } }, { season: "SS2027", values: { styleNo: "dup-a" } }] });
   ok(impDup.status === 409 && impDup.j.duplicates.length === 1, "导入表里自己重复的货号被拦下并列出");
   ok((await call("POST", "/orders/import", sT, { orders: [{ season: "SS2027", values: { styleNo: "NEW-OK" } }, { season: "SS2027", values: { styleNo: "LOCK-1" } }] })).status === 409, "导入跟已有订单重复的货号整批不导");

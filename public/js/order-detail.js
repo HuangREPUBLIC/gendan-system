@@ -56,7 +56,8 @@ function vDetail() {
   const canOrdLog = canAddLog(o, "order"), canProdLog = canAddLog(o, "production");
   const canInsp = canInspect(o);
   const rowHtml = (f, value) => `<div class="row-item"><div class="row-main"><div class="row-label">${esc(f.label)}</div></div>${value}</div>`;
-  const readonlyVal = f => `<div class="row-value">${esc(displayVal(o, f)) || "—"}</div>`;
+  // 单子自己的季节没填过(老单)就显示所在季节
+  const readonlyVal = f => `<div class="row-value">${esc(displayVal(o, f) || (f.k === "subSeason" ? o.season : "")) || "—"}</div>`;
   // 款式图、货号、款式名、款式在抬头显示，这里不重复(编辑表单里照样有)
   const infoRows = s => cardFields(s, "info").filter(f => f.type !== "image" && !["styleNo", "styleName", "style"].includes(f.k))
     .map(f => rowHtml(f, readonlyVal(f))).join("");
@@ -82,7 +83,7 @@ function vDetail() {
       + (canAdd ? rowHtml(lab(ds.length), `<div class="row-value">${dateFieldHtml("qd-" + f.k + "--add", "", `A.shipAdd('${o.id}','${f.k}')`)}</div>`)
         : ds.length ? "" : rowHtml(f, readonlyVal(f)));
   };
-  const editForm = s => `<div class="grid2">${cardFields(s, "info").map(f => fieldRow(f, o.values[f.k] || "")).join("")}</div>`;
+  const editForm = s => `<div class="grid2">${cardFields(s, "info").map(f => fieldRow(f, o.values[f.k] || (f.k === "subSeason" ? o.season : ""))).join("")}</div>`;
   const photos = normalizePhotos(o.values.img);
   const headerThumb = coverImgHtml(photos, "header-thumb");
   const latest = latestLog(o), stages = orderStages(o), now = stageNow(stages);
@@ -224,7 +225,8 @@ Object.assign(A, {
     if (photosBlocked("img")) return;
     const o = state.orders.find(x => x.id === oid); if (!o) return;
     const values = {}; A.collectScalars("order", values); A.collectScalars("production", values);
-    Object.keys(values).forEach(k => { if (normVal(values[k]) === normVal(o.values[k])) delete values[k]; });
+    // 单子的季节没填过时表单里预填的是所在季节，没改也不算改
+    Object.keys(values).forEach(k => { if (normVal(values[k]) === normVal(o.values[k]) || (k === "subSeason" && !o.values[k] && values[k] === o.season)) delete values[k]; });
     const season = ($("nf-season") || {}).value || "", body = { values };
     if (season && season !== o.season) body.season = season;
     const close = r => { editingBasic = false; editingFollower = false; photoDraft = {}; return r; };

@@ -942,7 +942,6 @@ html.lb-open,html.lb-open body{overflow:hidden}
   .nav-title{font-size:var(--fs-xl);font-weight:600;letter-spacing:0}
   .tbl th{font-weight:600;background:var(--bg)}
 }
-.new-season>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
 
 /* 详情页一次发货一行 */
 .ship-val{display:flex;align-items:center;gap:6px;justify-content:flex-end}

@@ -114,25 +114,10 @@ function seasonOptions(cur) {
   if (cur && !list.includes(cur)) list.unshift(cur);
   return list;
 }
-// 外面是大季(订单表 season 列，侧边栏按它分)，里面是每单自己的「订单季节」(values.subSeason，特殊需求如 EXTRA)。
-// 改「订单季节」不会把单挪出原来的大季。选中值：「大季」= 整季；「大季||子」= 只看这个特殊需求，子为空 = 正常的单
-const SUB_SEP = "||";
+// 侧边栏的季节 = 订单表 season 列；每单自己的「季节」(values.subSeason，如 EXTRA)只是标注，改它不会把单挪出侧边栏那个季节
 const subOf = o => String((o.values || {}).subSeason || "").trim();
-function seasonMatch(o, sel) {
-  if (!sel) return true;
-  const i = sel.indexOf(SUB_SEP);
-  return i < 0 ? o.season === sel : o.season === sel.slice(0, i) && subOf(o) === sel.slice(i + SUB_SEP.length);
-}
-// 在这个选中值下新建订单：记到哪个大季、订单季节填什么
-const seasonForNew = sel => { const [season, sub] = String(sel || "").split(SUB_SEP); return { season, sub: sub || "" }; };
-const seasonLabel = sel => { const n = seasonForNew(sel); return n.season + (sel && sel.includes(SUB_SEP) ? " · " + (n.sub || "正常") : ""); };
-// 大季(新的在前)和各自下面出现过的特殊需求：[{ base, subs }]
-function seasonGroups() {
-  return seasonOptions("").slice().reverse().map(base => ({ base,
-    subs: [...new Set(state.orders.filter(o => o.season === base).map(subOf).filter(x => x && x !== base))].sort() }));
-}
-const seasonSelValid = sel => { const { season, sub } = seasonForNew(sel); const g = seasonGroups().find(x => x.base === season);
-  return !!g && (!sel.includes(SUB_SEP) || sub === "" || g.subs.includes(sub)); };
+const seasonMatch = (o, sel) => !sel || o.season === sel;
+const seasonSelValid = sel => seasonOptions("").includes(sel);
 // 季节四色轮换：按后台季节顺序取色；已删的季节按名字算固定颜色
 function seasonTone(s) {
   let i = (state.seasons || []).indexOf(s);

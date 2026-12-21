@@ -166,13 +166,23 @@ function ensureSubSeason() {
   const fields = getSetting("fields", null);
   if (fields && !allFieldsOf(fields).some(f => f.k === "subSeason")) {
     const i = fields.order.findIndex(f => f.k === "sales");
-    fields.order.splice(i + 1, 0, { k: "subSeason", label: "季节", type: "text" });
+    fields.order.splice(i + 1, 0, { k: "subSeason", label: "季节", type: "select", options: [] });
     setSetting("fields", fields);
     console.log("[db] 订单明细加了「季节」(特殊需求)");
   }
   const seasons = getSetting("seasons", []);
   const spaced = seasons.filter(s => s.includes(" "));
-  if (!spaced.length) return;
+  if (spaced.length) mergeSpacedSeasons(seasons, spaced);
+  // 单子的季节改成下拉：选项在「表单配置」里加，已经用到的(如 FW2728 EXTRA)先放进去
+  const f2 = getSetting("fields", null), sub = f2 && allFieldsOf(f2).find(f => f.k === "subSeason");
+  if (sub && (sub.type === "text" || spaced.length)) {
+    const used = db.prepare("SELECT DISTINCT TRIM(json_extract(data,'$.values.subSeason')) v FROM orders WHERE TRIM(COALESCE(json_extract(data,'$.values.subSeason'),'')) <> ''").all().map(r => r.v);
+    Object.assign(sub, { type: "select", options: [...new Set([...(sub.options || []), ...used])] });
+    setSetting("fields", f2);
+    console.log("[db] 订单的「季节」改成下拉，选项：", sub.options.join("、") || "(无)");
+  }
+}
+function mergeSpacedSeasons(seasons, spaced) {
   const upd = db.prepare("UPDATE orders SET season = ?, data = ? WHERE id = ?");
   db.exec("BEGIN");
   try {
@@ -222,7 +232,7 @@ function seedIfEmpty() {
   setSetting("fields", {
     order: [
       { k: "sales", label: "业务员", type: "user-sales", core: true },
-      { k: "subSeason", label: "季节", type: "text" },
+      { k: "subSeason", label: "季节", type: "select", options: [] },
       { k: "styleNo", label: "货号", type: "text" },
       { k: "img", label: "款式图", type: "image" },
       { k: "styleName", label: "款式名", type: "text" },

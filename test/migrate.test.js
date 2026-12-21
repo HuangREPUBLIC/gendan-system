@@ -51,7 +51,8 @@ ok(r2.status === 0, "12 月数据升级连跑两次不报错" + (r2.status ? "�
 const m = JSON.parse(r2.stdout.trim().split("\n").pop() || "{}");
 const fk = (m.fields ? [...m.fields.order, ...m.fields.production] : []);
 ok(fk.find(f => f.k === "shipDate").type === "dates" && fk.findIndex(f => f.k === "qtyAdd") === fk.findIndex(f => f.k === "qty") + 1, "发货日期改成可填多次，追加数量紧跟数量");
-ok(fk.filter(f => f.k === "subSeason").length === 1 && fk.find(f => f.k === "subSeason").label === "季节", "加了一次每单自己的「季节」");
+ok(fk.filter(f => f.k === "subSeason").length === 1 && fk.find(f => f.k === "subSeason").label === "季节"
+  && fk.find(f => f.k === "subSeason").type === "select" && fk.find(f => f.k === "subSeason").options.join() === "FW2728 EXTRA", "加了一次每单自己的「季节」下拉，已用到的 FW2728 EXTRA 进了选项");
 ok(m.a.season === "FW2728" && m.a.values.subSeason === "FW2728 EXTRA" && m.a.values.shipDate.join() === "2026-07-28", "EXTRA 的单并进 FW2728，原名记在单子的季节里，老发货日期转成标准格式");
 ok(Array.isArray(m.b.values.shipDate) && !m.b.values.shipDate.length && m.seasons.join() === "SS2027,FW2728", "空发货日期变空数组；季节列表只剩 SS2027、FW2728");
 fs.rmSync(DIR2, { recursive: true, force: true });

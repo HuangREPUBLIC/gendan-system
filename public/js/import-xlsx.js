@@ -263,7 +263,7 @@ Object.assign(A, {
     for (let i = hi + 1; i < grid.length; i++) {
       const cells = grid[i] || [];
       if (!cells.some(c => String(c == null ? "" : c).trim())) continue;
-      const values = {}, warn = []; let season = seasonForNew(filt.season).season;  // 表里没写季节就归当前季
+      const values = {}, warn = []; let season = filt.season || "";  // 表里没写季节就归当前季
       keys.forEach((key, j) => {
         const v = String(cells[j] == null ? "" : cells[j]).trim();
         if (!v || !key) return;

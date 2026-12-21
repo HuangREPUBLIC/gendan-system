@@ -45,6 +45,8 @@ function styleNoTaken(styleNo, season, subSeason, exceptId) {
     AND UPPER(TRIM(COALESCE(json_extract(data,'$.values.subSeason'),''))) = ? AND id <> ?`)
     .get(n, season, normSub(subSeason), exceptId || "") || null;
 }
+// 单子自己的季节跟所在季节一样就存成空(不算特殊需求)，查重时两者一致
+const normSubFor = (v, season) => { if (v.subSeason !== undefined) { v.subSeason = String(v.subSeason || "").trim(); if (v.subSeason === season) v.subSeason = ""; } return v; };
 const dupMsg = (styleNo, season, sub) => `货号「${String(styleNo).trim()}」在 ${season}${String(sub || "").trim() ? "（" + String(sub).trim() + "）" : ""} 里已经有了，不能重复`;
 
 function sectionOfKey(key) {
@@ -183,7 +185,7 @@ router.get("/orders/:id", withOrder, (req, res) => {
 router.post("/orders", (req, res) => {
   if (!A.canCreateOrder(req.user)) return res.status(403).json({ error: "只有业务员或管理员可以新建订单" });
   const { season, values } = req.body || {};
-  const v = cleanOrderValues(values);
+  const v = normSubFor(cleanOrderValues(values), season || "未分季");
   if (!v.styleNo && !v.styleName) return res.status(400).json({ error: "请至少填写货号或款式名" });
   if (styleNoTaken(v.styleNo, season || "未分季", v.subSeason)) return res.status(409).json({ error: dupMsg(v.styleNo, season || "未分季", v.subSeason) });
   if (A.roleTemplate(req.user.role) === "sales" && !v.sales) v.sales = req.user.id;
@@ -202,7 +204,7 @@ router.post("/orders/import", (req, res) => {
   const seen = new Set(), dups = [];
   for (const r of rows) {
     const n = normStyleNo(r && r.values && r.values.styleNo); if (!n) continue;
-    const season = String(r.season || "").trim() || "未分季", sub = r.values.subSeason, key = [season, normSub(sub), n].join("\n");
+    const season = String(r.season || "").trim() || "未分季", sub = normSubFor(r.values, season).subSeason, key = [season, normSub(sub), n].join("\n");
     if (seen.has(key) || styleNoTaken(n, season, sub)) dups.push(String(r.values.styleNo).trim());
     seen.add(key);
   }
@@ -214,10 +216,10 @@ router.post("/orders/import", (req, res) => {
   db.exec("BEGIN");
   try {
     for (const r of rows) {
-      const v = cleanOrderValues(r && r.values);
+      const season = String((r && r.season) || "").trim() || "未分季", v = normSubFor(cleanOrderValues(r && r.values), season);
       if (!v.styleNo && !v.styleName) continue;
       if (A.roleTemplate(req.user.role) === "sales" && !v.sales) v.sales = req.user.id;
-      ins.run(uid(), String((r && r.season) || "").trim() || "未分季", req.user.id, now, now, JSON.stringify(emptyOrderData(v)));
+      ins.run(uid(), season, req.user.id, now, now, JSON.stringify(emptyOrderData(v)));
       n++;
     }
     db.exec("COMMIT");
@@ -237,6 +239,7 @@ router.patch("/orders/:id", withOrder, (req, res) => {
     o.season = String(season).trim();
   }
   if (values && typeof values === "object") {
+    normSubFor(values, o.season);
     for (const key of Object.keys(values)) {
       const f = fieldOf(key);
       // 填后锁定的字段(发货日期等)：本单有编辑权就能填，填了只有管理员/主管能改

@@ -6,16 +6,16 @@ function vNew() {
   const scalars = scalarFields;
   if (!photoDraft.img) photoDraft.img = [];
   // 日期默认今天，但填后锁定的(发货日期等)不能默认
+  // 单子自己的季节默认就是当前季节，翻单等特殊需求改成 FW2728 EXTRA 这样，单子仍在当前季节下
   const defVal = f => (f.type === "date" && !f.lock) ? todayStr()
-    : f.k === "subSeason" ? seasonForNew(filt.season).sub
+    : f.k === "subSeason" ? (filt.season || "")
     : (f.k === "sales" && me().template === "sales" ? me().id : "");
   return `<section class="group">
     <div class="group-title">订单明细</div>
     <div class="card">
       ${filt.season
         // 同 ERP：在哪一季里点新建就建在哪一季，不用再选；一个季节都没有时才出下拉
-        ? `<div class="field new-season"><span>季节</span><div>${seasonTag(seasonForNew(filt.season).season)}<span class="row-sub">新订单建在当前季节，要换季节先在${
-            "左侧或顶部"}切换</span></div><input type="hidden" id="nf-season" value="${esc(seasonForNew(filt.season).season)}"></div>`
+        ? `<input type="hidden" id="nf-season" value="${esc(filt.season)}">`
         : `<label class="field"><span>季节</span>${seasonSelectHtml("")}</label>`}
       <div class="grid2">${scalars("order").map(f => fieldRow(f, defVal(f))).join("")}</div>
     </div></section>
