@@ -264,7 +264,7 @@ textarea.in{min-height:92px;resize:vertical;line-height:1.45}
 .segs i.done{background:var(--blue-2)}
 .segs i.skip{background:var(--blue-2);opacity:.35}
 .qty-add{margin-left:3px;color:var(--blue-2);font-size:.9em}
-/* 多次发货：编号列表 + 小号「再加一次」 */
+/* 多次发货：编号列表 + 小号「＋ 发货」 */
 .multidates{display:flex;flex-direction:column;align-items:flex-end;gap:8px;min-width:0}
 .md-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;width:100%;max-width:260px}
 .md-list li{display:flex;align-items:center;gap:10px;padding:5px 4px 5px 10px;border-left:2px solid var(--blue-2);background:var(--bg)}
@@ -1052,8 +1052,9 @@ html.lb-open,html.lb-open body{overflow:hidden}
   .tbl th{font-weight:600;background:var(--bg)}
 }
 
-/* 详情页一次发货一行 */
+/* 详情页一次发货一行，下面靠右一个「＋ 发货」 */
 .ship-val{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+.ship-more{justify-content:flex-end}
 /* 侧边栏：新建季节、空季节删除 */
 .ds-newseason{color:var(--blue-2)}
 .ds-srow{position:relative;display:flex;align-items:center}

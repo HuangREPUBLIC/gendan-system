@@ -95,14 +95,15 @@ function datesHtml(id, val, canRemove) {
   return `<div class="multidates" data-id="${id}" data-rm="${canRemove ? 1 : 0}">
     ${arr.length ? `<ol class="md-list">${arr.map((d, i) => `<li><span class="md-n">第${i + 1}次</span><span class="md-d num">${esc(fmtDate(d))}</span>${
       canRemove ? `<button type="button" class="md-x" title="删除这次" aria-label="删除${esc(fmtDate(d))}" onclick="A.removeDate('${id}','${d}')">×</button>` : ""}</li>`).join("")}</ol>` : ""}
-    <div class="md-add">${dateFieldHtml(id + "--add", "", `A.addDate('${id}')`).replace("选择日期</button>", (arr.length ? "＋ 再加一次发货" : "选择日期") + "</button>")}</div>
+    <div class="md-add">${dateFieldHtml(id + "--add", "", `A.addDate('${id}')`, arr.length ? "＋ 发货" : "")}</div>
     <input type="hidden" id="${id}" value='${esc(JSON.stringify(arr))}'></div>`;
 }
 // 原生日期框透明盖在中文按钮上直接接收点击(部分手机不支持 showPicker)
-function dateFieldHtml(id, val, extraOnChange) {
+function dateFieldHtml(id, val, extraOnChange, emptyText) {
+  const empty = emptyText || "选择日期";
   return `<div class="datefield">
-    <button type="button" class="in date-btn ${val ? "" : "empty"}" id="${id}--label" tabindex="-1"
-      >${val ? esc(fmtDate(val)) : "选择日期"}</button>
+    <button type="button" class="in date-btn ${val ? "" : "empty"}" id="${id}--label" data-empty="${esc(empty)}" tabindex="-1"
+      >${val ? esc(fmtDate(val)) : esc(empty)}</button>
     <input type="date" id="${id}" class="date-native" value="${esc(val || "")}" autocomplete="off"
       onchange="${extraOnChange ? extraOnChange + ";" : ""}A.syncDateLabel('${id}')" onclick="A.openDate(this)" onfocus="A.openDate(this)"></div>`;
 }
@@ -136,7 +137,7 @@ Object.assign(A, {
   },
   syncDateLabel(id) {
     const el = $(id), lab = $(id + "--label"); if (!el || !lab) return;
-    lab.textContent = el.value ? fmtDate(el.value) : "选择日期";
+    lab.textContent = el.value ? fmtDate(el.value) : lab.dataset.empty;
     lab.classList.toggle("empty", !el.value);
   },
 

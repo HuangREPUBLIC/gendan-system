@@ -79,15 +79,17 @@ function vDetail() {
     }).join("");
     return `<div class="card" style="margin-top:14px"><div>${rows}</div></div>`;
   };
-  // 多次发货：一次一行「发货日期 · 第N次」，最后一行加下一次
+  // 多次发货：填了几次就几行「发货日期 · 第N次」；下一次不先占一行，点「＋ 发货」选了日期才多一行
   const shipRowsHtml = (f, s) => {
-    const ds = datesOf(o.values[f.k]), canAdd = canEditQuick(o, f, s) || (f.lock && canEditSection(o, s));
+    // 跟服务器一致：填后锁定的只锁已填的，本单有编辑权(业务员也算)都能往后加
+    const ds = datesOf(o.values[f.k]), canAdd = f.lock ? canEditSection(o) : canEditSection(o, s);
     const canDel = canAdd && (!f.lock || isAdmin() || isSupervisor());
-    const lab = i => ({ label: ds.length + (canAdd ? 1 : 0) > 1 ? `${f.label} · 第${i + 1}次` : f.label });
+    const lab = i => ({ label: ds.length > 1 ? `${f.label} · 第${i + 1}次` : f.label });
+    const add = () => dateFieldHtml("qd-" + f.k + "--add", "", `A.shipAdd('${o.id}','${f.k}')`, ds.length ? "＋ 发货" : "");
     return ds.map((d, i) => rowHtml(lab(i), `<div class="row-value ship-val"><span class="num">${esc(fmtDate(d))}</span>${canDel
       ? `<button type="button" class="md-x" title="删除这次" aria-label="删除${esc(fmtDate(d))}" onclick="A.shipDel('${o.id}','${f.k}','${d}')">×</button>` : ""}</div>`)).join("")
-      + (canAdd ? rowHtml(lab(ds.length), `<div class="row-value">${dateFieldHtml("qd-" + f.k + "--add", "", `A.shipAdd('${o.id}','${f.k}')`)}</div>`)
-        : ds.length ? "" : rowHtml(f, readonlyVal(f)));
+      + (!canAdd ? (ds.length ? "" : rowHtml(f, readonlyVal(f)))
+        : ds.length ? `<div class="row-item ship-more"><div class="md-add">${add()}</div></div>` : rowHtml(f, `<div class="row-value">${add()}</div>`));
   };
   const editForm = s => `<div class="grid2">${cardFields(s, "info").map(f => fieldRow(f, o.values[f.k] || (f.k === "subSeason" ? o.season : ""))).join("")}</div>`;
   const photos = normalizePhotos(o.values.img);
@@ -214,10 +216,12 @@ Object.assign(A, {
     const o = state.orders.find(x => x.id === oid), f = allFieldDefs().find(x => x.k === key), el = $("qd-" + key + "--add");
     if (!o || !f || !el || !el.value) return;
     const cur = datesOf(o.values[key]), d = el.value;
-    if (cur.includes(d)) { toast("这个日期已经有了"); return render(); }
-    const save = () => run(() => api("PATCH", "/orders/" + oid, { values: { [key]: [...cur, d].sort() } }), "已添加");
+    // 没加成(取消、重复、断网)就只还原日期框，不整页重画，免得冲掉写到一半的打卡
+    const reset = () => { el.value = ""; A.syncDateLabel(el.id); };
+    if (cur.includes(d)) { reset(); return toast("这个日期已经有了"); }
+    const save = () => { reset(); return run(() => api("PATCH", "/orders/" + oid, { values: { [key]: [...cur, d].sort() } }), "已添加"); };
     if (!f.lock) return save();
-    modal({ title: `确认${f.label}（第${cur.length + 1}次）：${fmtDate(d)}`, body: "添加后只有管理员或主管能删除。", okText: "确认", onOk: save, onCancel: render });
+    modal({ title: `确认${f.label}（第${cur.length + 1}次）：${fmtDate(d)}`, body: "添加后只有管理员或主管能删除。", okText: "确认", onOk: save, onCancel: reset });
   },
   shipDel(oid, key, d) {
     const o = state.orders.find(x => x.id === oid), f = allFieldDefs().find(x => x.k === key); if (!o || !f) return;

@@ -341,6 +341,31 @@ async function apiAs(phone, method, p, body) {
   ok(st().orders.find(x => x.id === o1.id).values.deadline === "2026-09-01", "直接点选交期后立即生效，无需进编辑页/点保存");
   window.go("detail", o1.id); await sleep(300);
   ok(app().includes("2026年9月1日"), "页面上交期显示为新值");
+  // 发货日期：只显示已填的几次；下一次先不占一行，点「＋ 发货」选了日期才多一行
+  const shipRows = () => [...doc.querySelectorAll("#app .row-label")].map(x => x.textContent).filter(t => t.startsWith("发货日期")).join();
+  const shipBtn = () => doc.getElementById("qd-shipDate--add--label").textContent;
+  const addShip = async (v, cancel) => {
+    const el = doc.getElementById("qd-shipDate--add"); el.value = v;
+    el.dispatchEvent(new window.Event("change", { bubbles: true })); await sleep(100);
+    if (cancel) A.modalCancel(); else A.modalOk();
+    await sleep(400);
+  };
+  const setShip = async v => { await apiAs("13800000000", "PATCH", "/orders/" + o1.id, { values: { shipDate: v } }); await window.eval("refresh()"); window.render(); };
+  const ship0 = st().orders.find(x => x.id === o1.id).values.shipDate;  // 前面的测试填过，测完还原
+  await setShip([]);
+  ok(shipRows() === "发货日期" && shipBtn() === "选择日期", "还没发货：就一行，直接选日期");
+  await addShip("2026-09-10");
+  ok(shipRows() === "发货日期" && shipBtn() === "＋ 发货", "填了一次：不先摆出「第2次」，只给一个添加按钮");
+  doc.getElementById("txt-mainLog").value = "写到一半";
+  await addShip("2026-09-15", true);
+  ok(shipRows() === "发货日期" && shipBtn() === "＋ 发货" && doc.getElementById("txt-mainLog").value === "写到一半", "选了日期又取消：不多一行，写到一半的打卡还在");
+  doc.getElementById("txt-mainLog").value = "";
+  const boss = st().me; st().me = st().users.find(u => u.id === st().orders.find(x => x.id === o1.id).values.sales); window.render();
+  ok(shipBtn() === "＋ 发货" && !doc.querySelector("#app .ship-val .md-x"), "业务员在自己的单上也能接着加，但不能删");
+  st().me = boss; window.render();
+  await addShip("2026-09-20");
+  ok(shipRows() === "发货日期 · 第1次,发货日期 · 第2次" && shipBtn() === "＋ 发货", "用按钮加了第二次才编号，按钮还在，可以接着加");
+  await setShip(ship0);
 
   // ---- 保存订单明细只提交改过的字段：表单开着时别人改了别的字段，不会被这里的旧值盖回去 ----
   const o2 = st().orders.find(o => o.values.styleNo === "SS27-D031");
