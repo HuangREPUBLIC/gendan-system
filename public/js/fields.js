@@ -124,9 +124,6 @@ function seasonTone(s) {
   if (i < 0) i = [...String(s || "")].reduce((h, c) => h + c.charCodeAt(0), 0);
   return "s" + (i % 4);
 }
-function seasonTag(s, style) {
-  return `<span class="tag season ${seasonTone(s)}"${style ? ` style="${style}"` : ""}>${esc(s)}</span>`;
-}
 function seasonSelectHtml(cur, prefix) {
   return `<select class="in" id="${(prefix || "nf-")}season"><option value="">请选择季节</option>${
     seasonOptions(cur).map(s => `<option ${s === cur ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>`;

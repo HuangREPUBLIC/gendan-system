@@ -198,6 +198,20 @@ async function call(method, path, token, body) {
   const upJ = await upRes.json();
   ok(upRes.status === 200 && upJ.url, "上传测试图片成功(供嵌图测试用)");
 
+  // ---- 列表小图：浏览器缩好传上来，放在原图旁边 ----
+  const upName = upJ.url.split("/").pop(), jpg = n => Buffer.from([0xff, 0xd8, 0xff, n]);
+  const putThumb = async (name, body, tok = aT, type = "image/jpeg") => (await fetch(BASE + "/upload/thumb/" + name,
+    { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": type }, body })).status;
+  const getThumb = () => fetch(new URL(upJ.url + ".t.jpg", BASE));
+  ok((await getThumb()).status === 404, "还没有小图时返回 404，页面会改用原图");
+  ok(await putThumb(upName, jpg(1), "bad") === 401 && await putThumb("no-such.jpg", jpg(1)) === 404
+    && await putThumb(upName, Buffer.from("<html>")) === 400 && await putThumb("..%2Fdaka.db", jpg(1)) === 400
+    && await putThumb(upName, jpg(1), aT, "text/plain") === 400 && await putThumb(upName, Buffer.alloc(300 * 1024, 0xff)) === 413,
+    "没登录、原图不存在、不是 JPG、路径乱写、太大的小图都不收");
+  ok(await putThumb(upName, jpg(1)) === 200 && await putThumb(upName, jpg(2)) === 200
+    && Buffer.from(await (await getThumb()).arrayBuffer()).equals(jpg(1)), "小图存好就能取到，已有的不会被覆盖");
+  ok(await putThumb(upName + ".t.jpg", jpg(1)) === 400, "不会给小图再做小图");
+
   const imgOrder = await call("POST", "/orders", aT, { season: "SS2027", values: { styleNo: "IMGTEST-1", img: [upJ.url] } });
   ok(imgOrder.status === 200, "创建带款式图的测试订单");
   const mlog = await call("POST", `/orders/${imgOrder.j.id}/logs`, aT,

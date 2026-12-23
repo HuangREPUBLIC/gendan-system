@@ -241,9 +241,7 @@ function render() {
       <div class="nav-slot">${meta.left || ""}</div>
       ${meta.crumb ? `<nav class="dbreadcrumb" aria-label="返回上一级"><button class="dbc-link" onclick="${meta.crumb.fn}">${esc(meta.crumb.label)}</button><span class="dbc-sep" aria-hidden="true">›</span></nav>` : ""}
       <h1 class="nav-title">${meta.titleHtml || esc(meta.title)}</h1>${route.v === "orders" ? `
-      <label class="dh-search nav-search"><span class="dh-sic">${ICONS.search}</span>
-        <input class="dh-input" id="dh-kw" type="search" autocomplete="off" placeholder="搜索货号 / 款式名" value="${esc(filt.kw)}"
-          oninput="A.setDeskKw(this.value)"></label>${isDesk() ? `<div class="f-chips nav-filters">${filterSelectsHtml()}</div>` : ""}` : ""}
+      ${deskSearchHtml("nav-search")}${isDesk() ? `<div class="f-chips nav-filters">${filterSelectsHtml()}</div>` : ""}` : ""}
       <div class="nav-slot right">${meta.right || ""}</div>
     </div></header>
     ${tabbarHtml()}${split ? sideListHtml() : ""}

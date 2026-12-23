@@ -217,9 +217,40 @@ function pickerInner(ctx) {
       <span class="ph-ic">${PHOTO_ICONS.album}</span><span>相册</span><span class="ph-tip">可拖入/粘贴</span></label>`);
 }
 function photoPicker(ctx) { return `<div class="photos-grid" id="pe-${ctx}" data-ctx="${ctx}">${pickerInner(ctx)}</div>`; }
+// 列表封面用小图(原图长边 2000，列表里几十张太慢)。没有小图的先显示原图，再顺手缩一张传上去，以后谁打开都用小图；
+// 新照片老照片同一套，不用另外补
+const THUMB_EDGE = 400;
+const noThumb = new Set(), thumbTried = new Set();  // 这次打开后发现没有小图的、已经缩过的
+let thumbChain = Promise.resolve();
+const canThumb = u => /^\/uploads\/[\w-]+\.(jpe?g|png|gif|webp)$/i.test(u);
+const coverSrc = u => photoPreviewOf[u] || (canThumb(u) && !noThumb.has(u) ? u + ".t.jpg" : u);
+function coverLoaded(img) {
+  const u = img.dataset.full;
+  if (!canThumb(u) || thumbTried.has(u) || img.getAttribute("src") === u + ".t.jpg") return;
+  thumbTried.add(u);
+  // 一张一张来，列表里几十张同时缩会卡；失败就算了，原图照样能看
+  thumbChain = thumbChain.then(async () => {
+    const k = Math.min(1, THUMB_EDGE / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas"), g = c.getContext("2d");
+    c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+    g.imageSmoothingQuality = "high"; g.drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.8));
+    c.width = c.height = 0;
+    if (!blob || !state.token) return;
+    const r = await fetch("/api/upload/thumb/" + u.split("/").pop(),
+      { method: "POST", headers: { Authorization: "Bearer " + state.token, "Content-Type": "image/jpeg" }, body: blob });
+    if (r.ok) noThumb.delete(u);  // 有小图了(也可能本来就有，只是刚才网断了没取到)，下次重画就用
+  }).catch(() => { });
+}
+function coverFailed(img) {
+  const u = img.dataset.full;
+  if (img.getAttribute("src") !== u + ".t.jpg") return;
+  noThumb.add(u); img.src = u;
+}
 function coverImgHtml(photos, cls) {
   if (!photos.length) return "";
-  return `<img src="${esc(photoPreviewOf[photos[0]] || photos[0])}" alt="款式图"${cls ? ` class="${cls}"` : ""} loading="lazy" decoding="async"
+  return `<img src="${esc(coverSrc(photos[0]))}" data-full="${esc(photos[0])}" onload="coverLoaded(this)" onerror="coverFailed(this)" alt="款式图"${cls ? ` class="${cls}"` : ""} loading="lazy" decoding="async"
     data-gallery="${esc(JSON.stringify(photos))}" data-i="0" onclick="event.stopPropagation();A.lightboxFromEl(this)">`;
 }
 function photoGallery(urls) {

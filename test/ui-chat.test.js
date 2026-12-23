@@ -438,6 +438,25 @@ async function apiAs(phone, method, p, body) {
   ok(doc.getElementById("nf-desc").value === "改了还没存" && mask().innerHTML.includes("还有内容没提交"), "订单明细改了没存，再点生产明细的编辑会先问");
   A.modalCancel(); window.go("orders", null, "force"); await sleep(100);
 
+  // ---- 列表封面用小图，没有小图的退回原图 ----
+  const cover = () => window.eval(`coverImgHtml(["/uploads/ab-1.jpg", "/uploads/cd.jpg"])`);
+  ok(cover().includes('src="/uploads/ab-1.jpg.t.jpg"') && window.eval(`coverImgHtml(["/uploads/a.heic"])`).includes('src="/uploads/a.heic"'),
+    "封面先要小图；不认识的格式直接用原图");
+  const covBox = doc.createElement("div"); covBox.innerHTML = cover();
+  const covImg = covBox.querySelector("img"); window.coverFailed(covImg);
+  ok(covImg.getAttribute("src") === "/uploads/ab-1.jpg" && cover().includes('src="/uploads/ab-1.jpg"') && covImg.dataset.gallery.includes("/uploads/ab-1.jpg\""),
+    "没有小图就换成原图，之后重画也不再去要；点开大图始终是原图");
+  const cv = window.HTMLCanvasElement.prototype, fetch1 = window.fetch, posts = [];
+  cv.getContext = () => ({ fillRect() {}, drawImage() {} });
+  cv.toBlob = function (cb) { cb(new window.Blob([this.width + "x" + this.height], { type: "image/jpeg" })); };
+  // 只拦小图上传，页面自己的定时请求照常走
+  window.fetch = (u, o) => /\/thumb\//.test(u) ? (posts.push(o.method + " " + u), Promise.resolve({ ok: true })) : fetch1(u, o);
+  Object.defineProperty(covImg, "naturalWidth", { value: 1500 }); Object.defineProperty(covImg, "naturalHeight", { value: 2000 });
+  window.coverLoaded(covImg); window.coverLoaded(covImg); await sleep(50);
+  window.fetch = fetch1;
+  ok(posts.join() === "POST /api/upload/thumb/ab-1.jpg" && cover().includes('src="/uploads/ab-1.jpg.t.jpg"'),
+    "原图显示后缩一张传上去，只传一次；传好后重画就用小图");
+
   // ---- 网慢时连点两下只提交一次 ----
   window.eval(`window.__n = 0; const f = () => once("t", () => new Promise(r => { window.__n++; setTimeout(r, 60); })); window.__two = Promise.all([f(), f()]);`);
   await window.__two;

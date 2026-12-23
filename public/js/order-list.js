@@ -39,7 +39,7 @@ function progressHtml(o) {
     stages.map((s, i) => `<i class="${stageState(s, i, now)}"></i>`).join("")}</span>${esc(now.name)}</span>`;
 }
 // 订单只标一个季节：单子自己选的(如 FW2728 EXTRA)，没选就是所在季节；颜色跟所在季节走
-const orderSeasonTag = (o, style) => `<span class="tag season ${seasonTone(o.season)}"${style ? ` style="${style}"` : ""}>${esc(subOf(o) || o.season)}</span>`;
+const orderSeasonTag = o => `<span class="tag season ${seasonTone(o.season)}">${esc(subOf(o) || o.season)}</span>`;
 // 件数：数量 + 追加数量
 const numOf = v => parseFloat(String(v || "").replace(/[,，\s]/g, "")) || 0;
 const fmtQty = v => /^\d{4,}$/.test(String(v || "").trim()) ? (+v).toLocaleString("zh-CN") : String(v || "");
@@ -140,10 +140,12 @@ function sideItemsHtml() {
       <span class="os-sub">${esc(names)}</span>${progressHtml(o)}</span></button>`; }).join("")
     || `<div class="empty">没有符合条件的订单</div>`}`;
 }
+// 电脑端搜索框：列表页在顶栏，看单时在左边那列上头，同时只有一个
+const deskSearchHtml = cls => `<label class="dh-search ${cls || ""}"><span class="dh-sic">${ICONS.search}</span>
+  <input class="dh-input" id="dh-kw" type="search" autocomplete="off" placeholder="搜索货号 / 款式名" value="${esc(filt.kw)}" oninput="A.setDeskKw(this.value)"></label>`;
 function sideListHtml() {
   return `<aside class="os-side" aria-label="订单列表">
-    <label class="dh-search"><span class="dh-sic">${ICONS.search}</span>
-      <input class="dh-input" id="dh-kw" type="search" autocomplete="off" placeholder="搜索货号 / 款式名" value="${esc(filt.kw)}" oninput="A.setDeskKw(this.value)"></label>
+    ${deskSearchHtml()}
     <div class="os-list" id="os-list">${sideItemsHtml()}</div></aside>`;
 }
 
