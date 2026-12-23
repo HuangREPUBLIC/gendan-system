@@ -1,19 +1,56 @@
 "use strict";
 // 路由和页面框架：go 跳转、标签栏、桌面端侧栏和顶栏（窄屏隐藏）、render 总入口
 
-function go(v, id) {
+// 每进一页压一条历史：手机返回键/右滑、电脑鼠标侧键回到上一页，不会直接退出；刷新页面也停在原来那页
+const navNow = () => ({ v: route.v, id: route.id, chat: state.chat.activeId || null });
+const sameNav = (a, b) => !!a && !!b && a.v === b.v && a.id === b.id && a.chat === b.chat;
+let navIgnorePop = false;
+let listScroll = 0;  // 点进详情前订单列表滚到哪，返回时回到原处
+function pushNav(from) {
+  const to = navNow(), cur = history.state || {};
+  if (sameNav(cur, to)) return;
+  // 点页面上的「‹ 订单」跟按返回键是一回事，退掉那条历史，不再往上加
+  if (sameNav(cur.prev, to)) { navIgnorePop = true; history.back(); return; }
+  // 一单接一单、一个人接一个人地换，只算一页
+  const swap = from.v === to.v && !!(from.id || from.chat) && !!(to.id || to.chat);
+  history[swap ? "replaceState" : "pushState"](Object.assign(to, { prev: swap ? cur.prev : from }), "");
+}
+try { history.scrollRestoration = "manual"; } catch (e) { }  // 滚动位置由 go() 管
+window.addEventListener("popstate", e => {
+  if (navIgnorePop) { navIgnorePop = false; return; }
+  const s = e.state, here = navNow();
+  if (!state.me || !s || !s.v || sameNav(s, here)) return;  // 大图查看器自己的那条历史
+  const back = { v: s.v, id: s.id, chat: s.chat };
+  if (modalState) { A.modalCancel(); history.pushState(Object.assign(here, { prev: back }), ""); return; }  // 先关弹窗
+  if (go(s.v, s.id, "pop") === false) { history.pushState(Object.assign(here, { prev: back }), ""); return; }
+  if (s.chat) A.openChat(s.chat, true);
+});
+
+// how："pop" 从返回键来的，历史已经退好；"force" 不问有没有没提交的内容
+function go(v, id, how) {
+  if (how !== "force" && hasDraft()) return askDrop(() => go(v, id, "force"));
+  const from = navNow(), backToList = v === "orders" && route.v === "detail";
+  if (route.v === "orders") listScroll = window.scrollY;
   route = { v, id: id || null }; editingBasic = false; editingFollower = false;
   photoDraft = {}; resetPhotoPending(); state.notifs.open = false; userMenuOpen = false;
   if (lightbox) closeLightboxNow(0, 0, false);
-  if (v !== "chat") { state.chat.activeId = null; state.chat.messages = []; state.chat.draft = ""; state.chat.att = null; }
-  render(); window.scrollTo(0, 0);
+  if (v !== "chat" || how === "pop") { state.chat.activeId = null; state.chat.messages = []; state.chat.draft = ""; state.chat.att = null; }
+  render(); window.scrollTo(0, backToList ? listScroll : 0);
+  if (how !== "pop") pushNav(from);
   if (v === "account") { A.loadMyLogs(state.me.id); refreshPushState(true); }
   if (v === "staffLogs" && id) A.loadMyLogs(id);
   if (v === "chat") { A.loadContacts(); A.refreshUnread(); }
   if (v === "notifs") A.loadNotifs();
 }
 
-const isDesk = () => !!(window.matchMedia && window.matchMedia("(min-width:1024px)").matches);
+const mq = q => !!(window.matchMedia && window.matchMedia(q).matches);
+const isDesk = () => mq("(min-width:1024px)");
+const isWide = () => mq("(min-width:1760px)");  // 宽屏：详情页左边留一列订单，不用退回列表再点下一单
+// 窗口拉宽拉窄跨过这两档时换布局
+["(min-width:1024px)", "(min-width:1760px)"].forEach(q => {
+  const m = window.matchMedia && window.matchMedia(q);
+  if (m && m.addEventListener) m.addEventListener("change", () => { if (state.me && !userIsBusy()) render(); });
+});
 let userMenuOpen = false;  // 电脑端右上角账号菜单
 let sbAdminOpen = null;     // 侧边栏「管理后台」展开/收起；没手动点过就跟着「当前在不在管理后台」走
 
@@ -27,8 +64,9 @@ function pageMeta() {
       aria-label="切换季节，当前 ${esc(curSeason())}">${esc(curSeason() || "选择季节")}<span class="ss-caret" aria-hidden="true">▾</span></button>`,
       right: canCreateOrder() ? `<button class="nav-btn plus" title="在 ${esc(curSeason())} 新建订单" onclick="go('new')">＋<span class="nb-txt">新建订单</span></button>` : "" };
     case "new": return { title: filt.season ? `新建订单 · ${filt.season}` : "新建订单", left: back("订单", "go('orders')"), crumb: crumb("订单", "go('orders')") };
-    case "detail": return { title: "订单详情", left: back("订单", "go('orders')"), crumb: crumb("订单", "go('orders')") };
-    case "chat": return state.chat.activeId
+    case "detail": return { title: orderNo(state.orders.find(o => o.id === route.id)) || "订单详情", left: back("订单", "go('orders')"), crumb: crumb("订单", "go('orders')") };
+    // 电脑上左边联系人、右边对话，同在一页
+    case "chat": return state.chat.activeId && !isDesk()
       ? { title: (state.chat.contact && state.chat.contact.name) || "聊天", left: back("聊天", "A.closeChat()"), crumb: crumb("聊天", "A.closeChat()") }
       : { title: "聊天" };
     // 电脑端四个子页在侧边栏里切换，标题用子页名，面包屑回到「人员」
@@ -62,6 +100,7 @@ const ICONS = {
   chev: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>`,
   pulse: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12.5h3.6l2.3-5.6 3.4 10.2 2.5-6.1 1.6 1.5H21"/></svg>`
 };
+const orderNo = o => o ? o.values.styleNo || o.values.styleName || "" : "";
 const badgeHtml = n => n ? `<span class="badge">${n > 99 ? "99+" : n}</span>` : "";
 const chipHtml = (label, onDel) => `<span class="tag role">${esc(label)}${
   onDel ? ` <a href="javascript:void(0)" onclick="${onDel}" style="margin-left:4px">✕</a>` : ""}</span>`;
@@ -70,6 +109,14 @@ function tabBadgeOf(v) {
   if (v === "chat") return state.unread.total;
   if (v === "account" || v === "notifs") return state.notifs.unread;
   return 0;
+}
+// 正在填东西不能整页重画时，只更新红点
+function paintBadges() {
+  document.querySelectorAll("[data-tab],[data-nav],.dh-bell").forEach(b => {
+    const host = b.querySelector(".ti") || b, old = host.querySelector(".badge");
+    if (old) old.remove();
+    host.insertAdjacentHTML("beforeend", badgeHtml(tabBadgeOf(b.dataset.tab || b.dataset.nav || "notifs")));
+  });
 }
 function tabbarHtml() {
   const m = me();
@@ -129,7 +176,7 @@ function deskHeaderHtml() {
   return `<div class="dheader">
     <div class="dh-actions">
       <button class="dh-icon" title="刷新页面" aria-label="刷新页面" onclick="this.classList.add('spin');location.reload()">${ICONS.refresh}</button>
-      <button class="dh-icon" title="消息通知" onclick="A.toggleNotifPanel()">${ICONS.bell}${badgeHtml(n.unread)}</button>
+      <button class="dh-icon dh-bell" title="消息通知" aria-label="消息通知" onclick="A.toggleNotifPanel()">${ICONS.bell}${badgeHtml(n.unread)}</button>
       ${deskUserHtml()}
     </div>
     ${n.open ? `<div class="notif-back" onclick="A.closeNotifPanel()"></div>
@@ -157,37 +204,57 @@ function deskUserHtml() {
 Object.assign(A, {
   sbToggleAdmin() {
     const cur = sbAdminOpen === null ? (route.v === "admin" || route.v === "staffLogs") : sbAdminOpen;
-    sbAdminOpen = !cur; render();
+    sbAdminOpen = !cur; renderChrome();
   },
-  toggleUserMenu() { userMenuOpen = !userMenuOpen; state.notifs.open = false; render(); }
+  toggleUserMenu() { userMenuOpen = !userMenuOpen; state.notifs.open = false; renderChrome(); }
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && userMenuOpen) { userMenuOpen = false; render(); }
+  if (e.key === "Escape" && (userMenuOpen || state.notifs.open)) { userMenuOpen = false; state.notifs.open = false; renderChrome(); }
 });
 
+// 只重画电脑端的侧栏和顶栏(开关菜单、通知)，不动页面内容
+function renderChrome() {
+  const side = document.querySelector(".dsidebar"), head = document.querySelector(".dheader");
+  if (!side || !head) return render();
+  const tops = [".ds-nav", ".np-list"].map(q => [q, (document.querySelector(q) || {}).scrollTop || 0]);
+  side.outerHTML = sidebarHtml(); head.outerHTML = deskHeaderHtml();
+  tops.forEach(([q, t]) => { const el = document.querySelector(q); if (el) el.scrollTop = t; });
+  paintBadges();
+}
 function render() {
   const app = $("app");
   if (showWelcome) { app.innerHTML = vWelcome(); return; }
   if (!me()) { app.innerHTML = vLogin(); return; }
   const meta = pageMeta();
+  // 重画会换掉整个页面，会话和左边那列订单要停在原来滚到的地方
+  const split = route.v === "detail" && isWide();
+  const oldNav = document.querySelector(".ds-nav"), navTop = oldNav ? oldNav.scrollTop : 0;
+  const oldSide = $("os-list"), sideTop = oldSide && oldSide.scrollTop;
+  const oldChat = $("chat-msgs"), chatTop = oldChat && oldChat.scrollHeight - oldChat.scrollTop - oldChat.clientHeight > 80 ? oldChat.scrollTop : null;
+  app.classList.toggle("has-split", split);
   const views = { orders: vOrders, new: vNew, detail: vDetail, chat: vChat,
     admin: vAdmin, account: vAccount, staffLogs: vStaffLogs, notifs: vNotifs };
   app.innerHTML = `
     ${sidebarHtml()}${deskHeaderHtml()}
     ${route.v === "orders" ? `<div class="home-brand"><div class="co">${esc(COMPANY_NAME)}</div><div class="app">${esc(APP_NAME)}</div></div>` : ""}
-    ${meta.crumb ? `<nav class="dbreadcrumb"><button class="dbc-link" onclick="${meta.crumb.fn}">${esc(meta.crumb.label)}</button><span class="dbc-sep">›</span><span class="dbc-current">${esc(meta.title)}</span></nav>` : ""}
     <header class="navbar"><div class="navbar-in">
       <div class="nav-slot">${meta.left || ""}</div>
+      ${meta.crumb ? `<nav class="dbreadcrumb" aria-label="返回上一级"><button class="dbc-link" onclick="${meta.crumb.fn}">${esc(meta.crumb.label)}</button><span class="dbc-sep" aria-hidden="true">›</span></nav>` : ""}
       <h1 class="nav-title">${meta.titleHtml || esc(meta.title)}</h1>${route.v === "orders" ? `
       <label class="dh-search nav-search"><span class="dh-sic">${ICONS.search}</span>
         <input class="dh-input" id="dh-kw" type="search" autocomplete="off" placeholder="搜索货号 / 款式名" value="${esc(filt.kw)}"
-          oninput="A.setDeskKw(this.value)"></label>` : ""}
+          oninput="A.setDeskKw(this.value)"></label>${isDesk() ? `<div class="f-chips nav-filters">${filterSelectsHtml()}</div>` : ""}` : ""}
       <div class="nav-slot right">${meta.right || ""}</div>
     </div></header>
-    ${tabbarHtml()}
-    <main class="page${route.v === "chat" && state.chat.activeId ? " chat-full" : ""}" data-view="${route.v}">${
+    ${tabbarHtml()}${split ? sideListHtml() : ""}
+    <main class="page${route.v === "chat" && (state.chat.activeId || isDesk()) ? " chat-full" : ""}" data-view="${route.v}">${
       (views[route.v] || vOrders)()}</main>`;
   // 手机上进度条放不下会横滑：滚到当前这一步
   const step = document.querySelector(".steps [aria-current]");
   if (step) step.parentElement.scrollLeft = step.offsetLeft - step.parentElement.clientWidth / 2;
+  document.querySelector(".ds-nav").scrollTop = navTop;
+  const side = $("os-list"), on = side && side.querySelector(".on");
+  if (side) side.scrollTop = sideTop != null ? sideTop : on ? on.offsetTop - side.clientHeight / 3 : 0;
+  const msgs = $("chat-msgs"); if (msgs) msgs.scrollTop = chatTop != null ? chatTop : msgs.scrollHeight;
+  spyJump();
 }

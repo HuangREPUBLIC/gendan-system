@@ -5,7 +5,7 @@ const avatarHtml = (name, cls) => `<span class="avatar ${cls || ""}">${esc((name
 function contactsHtml() {
   const list = state.chat.contacts;
   if (!list.length) return `<div class="empty">还没有其他同事，先到「管理后台」创建员工账号</div>`;
-  return list.map(c => `<div class="contact" onclick="A.openChat('${c.id}')">
+  return list.map(c => `<div class="contact${c.id === state.chat.activeId ? " on" : ""}" role="button" tabindex="0" onclick="A.openChat('${c.id}')" onkeydown="if(event.key==='Enter')A.openChat('${c.id}')">
     ${avatarHtml(c.name)}
     <div class="c-main">
       <div class="c-top"><b>${esc(c.name)}</b>
@@ -45,12 +45,15 @@ function messagesHtml() {
   }).join("");
 }
 function vChat() {
-  if (!state.chat.activeId) {
-    return `<section class="group" style="margin-top:4px">
-      <div class="card" id="chat-contacts">${contactsHtml()}</div></section>`;
-  }
+  const desk = isDesk(), contacts = `<div class="card" id="chat-contacts">${contactsHtml()}</div>`;
+  if (!desk) return state.chat.activeId ? conversationHtml() : `<section class="group" style="margin-top:4px">${contacts}</section>`;
+  return `<div class="chat-2">${contacts}${state.chat.activeId ? conversationHtml()
+    : `<div class="chat-card chat-none"><div class="empty">在左边选一位同事开始聊天</div></div>`}</div>`;
+}
+function conversationHtml() {
   const a = state.chat.att;
   return `<div class="chat-card">
+    <div class="chat-name">${esc((state.chat.contact && state.chat.contact.name) || "")}</div>
     <div class="chat-msgs" id="chat-msgs">${messagesHtml()}</div>
     ${a ? `<div class="att-bar">${a.isImage ? "🖼" : "📄"} ${esc(a.name)} <span class="num" style="color:var(--ink-2)">${fmtSize(a.size)}</span>
       <span class="x" onclick="A.clearAtt()">✕</span></div>` : ""}
@@ -72,22 +75,26 @@ Object.assign(A, {
       const list = await api("GET", "/chat/contacts");
       const changed = JSON.stringify(list) !== JSON.stringify(state.chat.contacts);
       state.chat.contacts = list;
-      if (changed && !silent && route.v === "chat" && !state.chat.activeId) {
-        const box = $("chat-contacts"); if (box) box.innerHTML = contactsHtml(); else render();
+      if (changed && !silent && route.v === "chat") {
+        const box = $("chat-contacts"); if (box) box.innerHTML = contactsHtml(); else if (!state.chat.activeId) render();
       }
     } catch (e) { }
   },
-  async openChat(userId) {
+  async openChat(userId, fromPop) {
+    if (userId === state.chat.activeId && !fromPop) return;  // 再点一下同一个人，不清掉打了一半的字
+    const from = navNow();
     state.chat.activeId = userId; state.chat.messages = []; state.chat.contact = userById(userId) || null;
     state.chat.draft = ""; state.chat.att = null;
-    render();
+    render(); if (!fromPop) pushNav(from);
+    if (isDesk() && $("chat-text")) $("chat-text").focus();
     await A.loadConversation();
     await A.refreshUnread();
   },
   closeChat() {
+    const from = navNow();
     state.chat.activeId = null; state.chat.messages = []; state.chat.contact = null;
     state.chat.draft = ""; state.chat.att = null;
-    render(); A.loadContacts(true).then(render);
+    render(); pushNav(from); A.loadContacts(true).then(render);
   },
   onDraft(v) { state.chat.draft = v; },
   async pickAtt(input) {
@@ -104,7 +111,8 @@ Object.assign(A, {
   async loadConversation() {
     if (!state.chat.activeId) return;
     try {
-      const r = await api("GET", "/chat/with/" + state.chat.activeId);
+      const id = state.chat.activeId, r = await api("GET", "/chat/with/" + id);
+      if (id !== state.chat.activeId) return;  // 等回来时已经换了人，这份是上一个人的
       const changed = JSON.stringify(r.messages) !== JSON.stringify(state.chat.messages);
       state.chat.contact = r.contact; state.chat.messages = r.messages;
       if (changed) {
@@ -116,15 +124,16 @@ Object.assign(A, {
   },
   async sendMsg() {
     const el = $("chat-text"); if (!el) return;
-    const text = (el.value || "").trim(), att = state.chat.att;
+    const text = (el.value || "").trim(), att = state.chat.att, to = state.chat.activeId;
     if (!text && !att) return;
     el.value = ""; state.chat.draft = ""; state.chat.att = null;
     if (att) render();
     try {
-      await api("POST", "/chat/with/" + state.chat.activeId, { text, attachment: att });
+      await api("POST", "/chat/with/" + to, { text, attachment: att });
       await A.loadConversation();
-      A.loadContacts(true);
+      A.loadContacts();
     } catch (e) {
+      if (to !== state.chat.activeId) return toast(`刚才发给${(userById(to) || {}).name || "对方"}的消息没发出去`);  // 已经换了人，不能把字放进别人的输入框
       const back = $("chat-text"); if (back) back.value = text;
       state.chat.draft = text; state.chat.att = att;
       toast((e && e.error) || "发送失败"); render();
@@ -135,8 +144,8 @@ Object.assign(A, {
       const u = await api("GET", "/chat/unread");
       const changed = u.total !== state.unread.total;
       state.unread = u;
-      // 正在填写时先不重画(会冲掉没保存的内容)，红点等下次重画再更新
-      if (changed && document.querySelector(".tabbar") && !userIsBusy()) render();
+      // 正在填写时先不重画(会冲掉没保存的内容)，只更新红点
+      if (changed && document.querySelector(".tabbar")) userIsBusy() ? paintBadges() : render();
     } catch (e) { }
   },
 });

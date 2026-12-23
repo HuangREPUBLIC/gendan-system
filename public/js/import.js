@@ -140,11 +140,13 @@ Object.assign(A, {
         dups.add(String(r.values.styleNo).trim()); seen.add(k); });
     if (dups.size) return modal({ title: `有 ${dups.size} 个货号重复，不能导入`, okText: "知道了",
       body: `同一季节里货号不能重复：${[...dups].join("、")}。同款翻单请在订单的「季节」里写上 EXTRA 等区分，或在预览里移除这些订单后再导入。` });
-    try {
-      const r = await api("POST", "/orders/import", { orders: built });
-      importPreview = null; importRaw = "";
-      clearImportPhotoDrafts();
-      await refresh(); go("orders"); toast(`成功导入 ${r.imported} 个订单`);
-    } catch (e) { toast((e && e.error) || "导入失败"); }
+    await once("import", async () => {
+      try {
+        const r = await api("POST", "/orders/import", { orders: built });
+        importPreview = null; importRaw = "";
+        clearImportPhotoDrafts();
+        await refresh(); go("orders", null, "force"); toast(`成功导入 ${r.imported} 个订单`);
+      } catch (e) { toast((e && e.error) || "导入失败"); }
+    });
   },
 });

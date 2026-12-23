@@ -9,15 +9,27 @@ function openFromPush() {
     const q = new URLSearchParams(location.search);
     const order = q.get("order"), chat = q.get("chat"), notifs = q.get("notifs");
     if (!order && !chat && !notifs) return;
-    history.replaceState(null, "", location.pathname);
+    history.replaceState(navNow(), "", location.pathname);
     if (order) go("detail", order);
     else if (notifs) go("notifs");
     else if (chat) { go("chat"); A.openChat(chat); }
   } catch (e) {}
 }
 
-// 正在填写(编辑表单、打卡框、弹窗、输入框有焦点)时不能整页重画，会冲掉没保存的内容
-const userIsBusy = () => editingBasic || editingFollower || !!modalState || !!document.querySelector("#app .addbox.show")
+// 新建订单、详情页里填了还没提交的内容(打卡框里带出来的上次内容不算)
+function hasDraft() {
+  const isNew = route.v === "new"; if (!isNew && route.v !== "detail") return false;
+  const o = state.orders.find(x => x.id === route.id);
+  if ((editingBasic || editingFollower) && o && Object.keys(changedValues(o)).length) return true;
+  if (Object.entries(photoDraft).some(([k, v]) => (isNew || k !== "img") && v.length) || Object.keys(photoPending).length) return true;
+  return [...document.querySelectorAll(isNew ? "#app main input, #app main textarea" : "#app .addbox.show input, #app .addbox.show textarea")].some(el => el.type !== "file" && el.value !== el.defaultValue);
+}
+// 要丢掉没提交的内容前先问一句；返回 false 表示先拦下了
+function askDrop(fn) { confirmDanger("还有内容没提交", "继续的话，刚填的内容就没了。", fn, "不保存"); return false; }
+// 刷新、关闭网页也拦一下(iPhone 不支持，拦不住)；电脑安装版不弹提示、直接关不掉窗口，所以不拦
+window.addEventListener("beforeunload", e => { if (state.me && hasDraft() && !/Electron\//.test(navigator.userAgent)) e.preventDefault(); });
+// 正在填写(新建订单、编辑表单、打卡框、弹窗、输入框有焦点)时不能整页重画，会冲掉没保存的内容
+const userIsBusy = () => route.v === "new" || editingBasic || editingFollower || !!modalState || !!document.querySelector("#app .addbox.show")
   || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName);
 // 订单列表不会自己更新：回到前台、或一直开着时整包刷新；正在填东西就不刷
 const canAutoRedraw = () => !document.hidden && !!state.me && ["orders", "detail", "notifs"].includes(route.v) && !userIsBusy();
@@ -41,13 +53,16 @@ function autoRefresh(maxAge) {
     // 欢迎界面至少 1.5 秒，跟网络请求并行
     await Promise.all([refreshP, new Promise(r => setTimeout(r, 1500))]);
   }
-  render();
+  // 刷新页面(电脑右上角的刷新键)回到刷新前那一页
+  const h = history.state;
+  if (state.me && h && h.v && h.v !== "orders") { go(h.v, h.id, "pop"); if (h.chat) A.openChat(h.chat, true); }
+  else { render(); history.replaceState(navNow(), ""); }
   if (showWelcome) A.dismissWelcome();
   if (state.me) { A.refreshUnread(); A.refreshNotifUnread(); A.loadContacts(true); openFromPush(); }
   setInterval(() => { if (state.me) { A.refreshUnread(); A.refreshNotifUnread(); autoRefresh(5 * 60 * 1000); } }, 10000);
   setInterval(() => {
     if (!state.me) return;
-    if (route.v === "chat") { if (state.chat.activeId) A.loadConversation(); else A.loadContacts(); }
+    if (route.v === "chat") { if (state.chat.activeId) A.loadConversation(); if (!state.chat.activeId || isDesk()) A.loadContacts(); }
   }, 4000);
   document.addEventListener("visibilitychange", () => autoRefresh(60 * 1000));
 })();

@@ -45,6 +45,15 @@ function loadStateCache() {
   } catch (e) { /* 缓存损坏就忽略，走正常的网络加载 */ }
 }
 
+// 网慢时连点两下会提交两份：同一个动作没回来之前不再发；等得久就先提示一声
+const inFlight = new Set();
+async function once(key, fn) {
+  if (inFlight.has(key)) return toast("上一条还在提交，稍等", true);
+  inFlight.add(key);
+  const slow = setTimeout(() => toast("正在提交…", true), 500);
+  try { return await fn(); } finally { clearTimeout(slow); inFlight.delete(key); }
+}
+
 async function run(fn, okMsg) {
   try {
     const r = await fn(); writes++;

@@ -77,18 +77,15 @@ function readFieldInput(f, id) {
 }
 const fieldRow = (f, val, prefix) => `<label class="field"><span>${esc(f.label)}</span>${fieldInput(f, val, prefix)}</label>`;
 
-// 多选：面料/绣印工厂可挂多个供应商，自定义多选字段同理
+// 多选：面料/绣印工厂可挂多个供应商，自定义多选字段同理；下拉里选了就加上，不用再点「添加」
 function multiPickHtml(f, val, id) {
   const opts = optionsFor(f) || [];
   const arr = Array.isArray(val) ? val.slice() : (val ? [val] : []);
   const remaining = opts.filter(([v]) => !arr.includes(v));
   return `<div class="multifactory" data-id="${id}">
-    <div class="multifactory-chips">${arr.length ? arr.map(v => chipHtml(v, `A.removeMultiPick('${id}','${encodeURIComponent(v)}')`)).join("")
-      : `<span class="row-sub">未选择</span>`}</div>
-    ${remaining.length ? `<div style="display:flex;gap:8px;margin-top:8px">
-      <select class="in" id="${id}--add"><option value="">选择要添加的${f.type === "multiselect" ? "选项" : "工厂"}</option>${remaining.map(([v, t]) =>
-        `<option value="${esc(v)}">${esc(t)}</option>`).join("")}</select>
-      <button type="button" class="btn mini ghost" onclick="A.addMultiPick('${id}')">添加</button></div>` : ""}
+    ${arr.length ? `<div class="multifactory-chips">${arr.map(v => chipHtml(v, `A.removeMultiPick('${id}','${encodeURIComponent(v)}')`)).join("")}</div>` : ""}
+    ${remaining.length ? `<select class="in" id="${id}--add" onchange="event.stopPropagation();A.addMultiPick('${id}')"><option value="">${arr.length ? "＋ 再加一个" : "请选择"}</option>${remaining.map(([v, t]) =>
+        `<option value="${esc(v)}">${esc(t)}</option>`).join("")}</select>` : ""}
     <input type="hidden" id="${id}" value='${esc(JSON.stringify(arr))}'></div>`;
 }
 

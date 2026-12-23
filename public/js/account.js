@@ -3,7 +3,7 @@
 
 function vAccount() {
   const m = me();
-  return `<section class="group">
+  return `<div class="ac-side"><section class="group">
     <div class="card">
       <div class="card-pad" style="display:flex;align-items:center;gap:14px">
         ${avatarHtml(m.name)}
@@ -25,17 +25,16 @@ function vAccount() {
       <div class="btn-row"><button class="btn" onclick="A.changeMyPw()">确认修改</button></div></div>
   </section>
 
-  <section class="group">
-    <div class="group-title">我的打卡记录${state.myLogs ? ` · 共 ${state.myLogs.length} 条` : ""}</div>
-    <div class="log-groups">${logListHtml(state.myLogs)}</div>
-  </section>
-
-  ${pushSectionHtml()}
-
+  <div class="ac-tail">${pushSectionHtml()}
   <section class="group">
     <div class="btn-row" style="padding-left:0;padding-right:0">
-      ${canOfferInstall() ? `<button class="btn ghost block" style="margin-bottom:10px" onclick="A.install()">📲 安装到手机</button>` : ""}
+      ${canOfferInstall() ? `<button class="btn ghost block" onclick="A.install()">📲 安装到手机</button>` : ""}
       <button class="btn danger ghost block" onclick="A.logout()">退出登录</button></div>
+  </section></div></div>
+
+  <section class="group ac-logs">
+    <div class="group-title">我的打卡记录${state.myLogs ? ` · 共 ${state.myLogs.length} 条` : ""}</div>
+    <div class="log-groups">${logListHtml(state.myLogs)}</div>
   </section>`;
 }
 

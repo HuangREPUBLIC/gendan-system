@@ -40,7 +40,7 @@ Object.assign(A, {
     const problems = [...document.querySelectorAll(".insp-p")].map(t => t.value.trim()).filter(Boolean);
     const photos = photoDraft.insp || [];
     if (!problems.length && !photos.length) return toast("请至少填写一条发现的问题或加照片");
-    await run(() => api("POST", `/orders/${oid}/inspections`, { problems, photos }).then(r => { delete photoDraft.insp; return r; }), "验货记录已保存");
+    await once("insp", () => run(() => api("POST", `/orders/${oid}/inspections`, { problems, photos }).then(r => { delete photoDraft.insp; return r; }), "验货记录已保存"));
   },
   editInspPhotos(oid, gid) {
     const o = state.orders.find(x => x.id === oid);

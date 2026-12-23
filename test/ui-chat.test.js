@@ -383,7 +383,7 @@ async function apiAs(phone, method, p, body) {
     "卡片标题只放季节+货号，款式名另起一行(不再把中文词拆开)");
   ok(doc.querySelectorAll(".dstat").length === 4 && !doc.querySelector(`.dstat[onclick="A.setStatFilter('overdue')"]`), "概览卡片还是 4 张，没有「已逾期」");
   A.setListView("table"); await sleep(100);
-  ok([...doc.querySelectorAll(".otable th")].map(x => x.textContent).join() === "季节,货号,款式,业务员,下厂员,数量,交期,进度,最新更新"
+  ok([...doc.querySelectorAll(".otable th")].map(x => x.textContent).join() === "季节,货号,款式,业务员,下厂员,服装工厂,数量,交期,进度,最新更新"
     && doc.querySelectorAll(".otable tr.tap").length === 4 && doc.querySelector(".olist").classList.contains("as-table")
     && window.localStorage.getItem("daka_list_view") === "table", "电脑上可切成表格：列齐全、跟着筛选，选择记在本机");
   const firstRow = doc.querySelector(".otable tr.tap");
@@ -407,6 +407,47 @@ async function apiAs(phone, method, p, body) {
   ok(doc.querySelectorAll(".olist .ocard").length === 60 && !app().includes("显示更多"), "点「显示更多」再画 50 单");
   window.eval(`state.orders = state.orders.filter(o => !String(o.id).startsWith("zz")); listLimit = LIST_PAGE; filt.sort = "";`);
   A.setF("sort", ""); A.setF("season", ""); await sleep(100);
+
+  // ---- 返回键：回到上一页，不退出；填了没提交的先问一句 ----
+  const at = () => window.eval("route.v");
+  window.go("orders"); window.go("detail", o1.id); window.history.back(); await sleep(150);
+  ok(at() === "orders", "在详情页按返回键回到订单列表");
+  window.go("detail", o1.id); A.toggleAdd("mainLog");
+  ok(doc.getElementById("proc-mainLog").value === "车缝" && doc.getElementById("workers-mainLog").value === "9" && !window.eval("hasDraft()"),
+    "本厂打卡框带出上次填的工序/人数，光打开不算有没提交的内容");
+  doc.getElementById("proc-mainLog").value = "锁边";
+  ok(window.go("orders") === false && at() === "detail" && mask().innerHTML.includes("还有内容没提交"), "填了没提交就离开：先问，页面不动");
+  A.modalCancel(); window.history.back(); await sleep(150);
+  ok(at() === "detail" && doc.getElementById("proc-mainLog").value === "锁边", "按返回键也一样先问，填的内容还在");
+  await A.modalOk(); await sleep(150);
+  ok(at() === "orders", "确认离开才走");
+  window.history.forward(); await sleep(150); window.go("orders", null, "force"); await sleep(150);
+
+  // ---- 后台重画(红点变了、窗口拉宽)、换季节都不能冲掉正在填的新订单 ----
+  window.eval(`filt.season = "SS${y + 1}"`); window.go("new"); await sleep(100);
+  doc.getElementById("nf-styleNo").value = "填到一半"; doc.activeElement.blur();
+  window.eval("state.unread = { total: 99 }"); await A.refreshUnread();
+  ok(doc.getElementById("nf-styleNo").value === "填到一半", "填新订单时来了新消息，已填的内容还在");
+  A.pickSeason("FW" + (y + 1));
+  ok(at() === "new" && window.eval("filt.season") === "SS" + (y + 1) && mask().innerHTML.includes("还有内容没提交"), "填到一半点别的季节：先问，季节不先变");
+  A.modalCancel(); A.pickSeason("FW" + (y + 1)); await A.modalOk(); await sleep(100);
+  ok(at() === "orders" && window.eval("filt.season") === "FW" + (y + 1), "确认后才换到那一季");
+  A.setF("season", "");
+  window.go("detail", o1.id); A.toggleBasic(); await sleep(50);
+  doc.getElementById("nf-desc").value = "改了还没存"; A.toggleFollower();
+  ok(doc.getElementById("nf-desc").value === "改了还没存" && mask().innerHTML.includes("还有内容没提交"), "订单明细改了没存，再点生产明细的编辑会先问");
+  A.modalCancel(); window.go("orders", null, "force"); await sleep(100);
+
+  // ---- 网慢时连点两下只提交一次 ----
+  window.eval(`window.__n = 0; const f = () => once("t", () => new Promise(r => { window.__n++; setTimeout(r, 60); })); window.__two = Promise.all([f(), f()]);`);
+  await window.__two;
+  ok(window.__n === 1 && window.eval("inFlight.size") === 0, "同一个提交没回来之前再点不会重复提交，回来后能再点");
+
+  // ---- 季节名带空格：是某一季的追加单，进订单「季节」下拉，不单独建一季(服务端重启会把它并回去) ----
+  const s0 = st().seasons.join();
+  ok(await window.eval(`createSeason("SS${y + 1}  EXTRA")`) === "SS" + (y + 1) && st().seasons.join() === s0
+    && st().fields.order.find(f => f.k === "subSeason").options.includes(`SS${y + 1} EXTRA`), "新建季节写「SS EXTRA」：加进那一季的「季节」下拉，不多出一季");
+  ok(await window.eval(`createSeason("QQ77 EXTRA")`) === "" && st().seasons.join() === s0, "空格前那一季还不存在：不建，提示先建那一季");
 
   // ---- 详情页：跳转条、订单明细不重复抬头里的货号款式、去掉一直显示的「一旦填写不可修改」红框 ----
   window.go("detail", o1.id); await sleep(300);

@@ -67,27 +67,29 @@ function vNotifs() {
   </section>`;
 }
 
+// 在别的页面点开铃铛只重画侧栏和顶栏，页面里正在填的内容不动
+const renderNotifs = () => ["notifs", "account"].includes(route.v) ? render() : renderChrome();
 Object.assign(A, {
   async refreshNotifUnread() {
     try {
       const r = await api("GET", "/notifications/unread-count");
       const changed = r.total !== state.notifs.unread;
       state.notifs.unread = r.total;
-      // 正在填写时先不重画(会冲掉没保存的内容)，红点等下次重画再更新
-      if (changed && document.querySelector(".tabbar") && !userIsBusy()) render();
+      // 正在填写时先不重画(会冲掉没保存的内容)，只更新红点
+      if (changed && document.querySelector(".tabbar")) userIsBusy() ? paintBadges() : render();
     } catch (e) { }
   },
   async loadNotifs() {
     try { state.notifs.list = await api("GET", "/notifications"); }
     catch (e) { state.notifs.list = []; }
-    render();
+    renderNotifs();
   },
   toggleNotifPanel() {
     state.notifs.open = !state.notifs.open; userMenuOpen = false;
-    render();
+    renderNotifs();
     if (state.notifs.open) A.loadNotifs();
   },
-  closeNotifPanel() { state.notifs.open = false; render(); },
+  closeNotifPanel() { state.notifs.open = false; renderNotifs(); },
   // 标记已读并跳到订单（订单已删则留在原页）
   async openNotif(id, orderId) {
     state.notifs.open = false;
@@ -97,17 +99,17 @@ Object.assign(A, {
       state.notifs.unread = Math.max(0, state.notifs.unread - 1);
       try { await api("POST", `/notifications/${id}/read`); } catch (e) { }
     }
-    if (orderId && state.orders.some(o => o.id === orderId)) go("detail", orderId);
-    else { render(); if (orderId) toast("这张订单已经不在了"); }
+    if (orderId && state.orders.some(o => o.id === orderId)) { if (go("detail", orderId) === false) renderNotifs(); }
+    else { renderNotifs(); if (orderId) toast("这张订单已经不在了"); }
   },
   // 展开分组即算看过，组里未读的一起标为已读
   async toggleNotifGroup(gid) {
-    if (openNotifGroups.has(gid)) { openNotifGroups.delete(gid); render(); return; }
+    if (openNotifGroups.has(gid)) { openNotifGroups.delete(gid); renderNotifs(); return; }
     openNotifGroups.add(gid);
     const unread = notifGroupItems(gid).filter(n => !n.read);
     unread.forEach(n => n.read = true);
     state.notifs.unread = Math.max(0, state.notifs.unread - unread.length);
-    render();
+    renderNotifs();
     if (unread.length) try { await api("POST", "/notifications/read-batch", { ids: unread.map(n => n.id) }); } catch (e) { }
   },
   async deleteNotifGroup(gid) {
@@ -117,7 +119,7 @@ Object.assign(A, {
       state.notifs.unread = Math.max(0, state.notifs.unread - items.filter(n => !n.read).length);
       state.notifs.list = (state.notifs.list || []).filter(x => !ids.has(x.id));
       openNotifGroups.delete(gid);
-      render();
+      renderNotifs();
     } catch (e) { toast((e && e.error) || "删除失败"); }
   },
   async deleteNotif(id) {
@@ -126,7 +128,7 @@ Object.assign(A, {
       const n = (state.notifs.list || []).find(x => x.id === id);
       if (n && !n.read) state.notifs.unread = Math.max(0, state.notifs.unread - 1);
       state.notifs.list = (state.notifs.list || []).filter(x => x.id !== id);
-      render();
+      renderNotifs();
     } catch (e) { toast((e && e.error) || "删除失败"); }
   },
   clearReadNotifs() {
@@ -134,7 +136,7 @@ Object.assign(A, {
       try {
         await api("DELETE", "/notifications?read=1");
         state.notifs.list = (state.notifs.list || []).filter(x => !x.read);
-        render(); toast("已清空已读通知");
+        renderNotifs(); toast("已清空已读通知");
       } catch (e) { toast((e && e.error) || "操作失败"); }
     }, "清空");
   },
@@ -143,7 +145,7 @@ Object.assign(A, {
       await api("POST", "/notifications/read-all");
       state.notifs.unread = 0;
       (state.notifs.list || []).forEach(n => n.read = true);
-      render(); toast("已全部标为已读");
+      renderNotifs(); toast("已全部标为已读");
     } catch (e) { toast((e && e.error) || "操作失败"); }
   },
 });

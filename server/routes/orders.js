@@ -201,11 +201,14 @@ router.post("/orders/import", (req, res) => {
   const rows = Array.isArray(req.body && req.body.orders) ? req.body.orders : [];
   if (rows.length > IMPORT_MAX_ROWS) return res.status(400).json({ error: `一次最多导入 ${IMPORT_MAX_ROWS} 单，请分批导入` });
   // 货号重复(跟系统里已有的、或表里自己重复)一单都不导，列出来让人改
-  const seen = new Set(), dups = [];
+  // 已有的货号一次取出来比：逐单去库里查的话，500 单要翻 500 遍全部订单，这几秒所有人都会卡住
+  const dupKey = (season, sub, no) => [season, normSub(sub), normStyleNo(no)].join("\n");
+  const seen = new Set(db.prepare(`SELECT season, json_extract(data,'$.values.styleNo') no, json_extract(data,'$.values.subSeason') sub FROM orders`)
+    .all().map(r => dupKey(r.season, r.sub, r.no))), dups = [];
   for (const r of rows) {
-    const n = normStyleNo(r && r.values && r.values.styleNo); if (!n) continue;
-    const season = String(r.season || "").trim() || "未分季", sub = normSubFor(r.values, season).subSeason, key = [season, normSub(sub), n].join("\n");
-    if (seen.has(key) || styleNoTaken(n, season, sub)) dups.push(String(r.values.styleNo).trim());
+    if (!normStyleNo(r && r.values && r.values.styleNo)) continue;
+    const season = String(r.season || "").trim() || "未分季", key = dupKey(season, normSubFor(r.values, season).subSeason, r.values.styleNo);
+    if (seen.has(key)) dups.push(String(r.values.styleNo).trim());
     seen.add(key);
   }
   if (dups.length) return res.status(409).json({ error: `货号重复，未导入：${[...new Set(dups)].join("、")}`, duplicates: [...new Set(dups)] });

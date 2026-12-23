@@ -211,10 +211,10 @@ function pickerInner(ctx) {
   const list = photoDraft[ctx] || [], pend = photoPending[ctx] || [];
   const full = list.length + pend.length >= PHOTO_MAX_PER_PICKER;
   return photoThumbs(list, true, ctx) + pend.map(it => pendingTile(ctx, it)).join("") + (full ? "" :
-    `<label class="ph-add"><input type="file" accept="image/*" capture="environment" hidden onchange="A.addDraftPhotos('${ctx}',this)">
+    `<label class="ph-add cam"><input type="file" accept="image/*" capture="environment" hidden onchange="A.addDraftPhotos('${ctx}',this)">
       <span class="ph-ic">${PHOTO_ICONS.camera}</span><span>拍照</span></label>` +
     `<label class="ph-add"><input type="file" accept="image/*" multiple hidden onchange="A.addDraftPhotos('${ctx}',this)">
-      <span class="ph-ic">${PHOTO_ICONS.album}</span><span>相册</span></label>`);
+      <span class="ph-ic">${PHOTO_ICONS.album}</span><span>相册</span><span class="ph-tip">可拖入/粘贴</span></label>`);
 }
 function photoPicker(ctx) { return `<div class="photos-grid" id="pe-${ctx}" data-ctx="${ctx}">${pickerInner(ctx)}</div>`; }
 function coverImgHtml(photos, cls) {

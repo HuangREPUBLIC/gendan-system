@@ -281,7 +281,7 @@ Object.assign(A, {
   async addSeason() {
     const name = $("ns-name").value.trim();
     if (!name) return toast("请填写季节名称");
-    await run(() => api("POST", "/seasons", { name }), "季节已添加：" + name);
+    if (await createSeason(name)) render();
   },
   delSeason(encName) {
     const name = decodeURIComponent(encName);

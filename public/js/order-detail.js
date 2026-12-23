@@ -1,7 +1,8 @@
 "use strict";
 // 订单详情：基础信息、跟进记录、加工点
 
-const normVal = v => hasValue(v) ? JSON.stringify(v) : "";
+// 比较改没改：老数据的多选是单个文字、现在是数组，前后空格和换行写法不同也算没改
+const normVal = v => JSON.stringify([].concat(hasValue(v) ? v : []).map(x => String(x).replace(/\r\n?/g, "\n").trim()));
 
 function logEntriesHtml(list, o, key, section) {
   const entries = (list || []).slice().sort((a, b) => b.t - a.t);
@@ -11,16 +12,18 @@ function logEntriesHtml(list, o, key, section) {
     <div class="meta"><b>${esc(e.byName)}</b><span class="num">${fmtT(e.t)}</span>
       <span class="act-row">${canTouchEntry(o, e, section) ? `<button type="button" class="act-btn" onclick="A.editLog('${o.id}','${key}','${e.id}')">改</button>` : ""}
       ${canTouchEntry(o, e, section) ? `<button type="button" class="act-btn" onclick="A.delLog('${o.id}','${key}','${e.id}')">删</button>` : ""}</span></div>
-    ${isMainSub && e.process ? `<div style="font-size:13px;color:var(--ink-2);margin-top:2px">
-      生产工序：${esc(e.process)} · 车工人数：${esc(e.workers)} · 预计下车：${esc(fmtDate(e.estDone))}</div>` : ""}
+    ${isMainSub && e.process ? `<div class="log-facts"><span>生产工序：${esc(e.process)}</span><span>车工人数：${esc(e.workers)}</span><span>预计下车：${esc(fmtDate(e.estDone))}</span></div>` : ""}
     ${e.text ? `<div class="txt">${esc(e.text)}</div>` : ""}${photoGallery(e.photos)}</li>`).join("")}</ul>`;
 }
-// 本厂/加工点打卡必填工序、人数、预计下车时间
-function mainSubAddBoxHtml(oid, key, placeholder) {
+// 本厂/加工点打卡必填工序、人数、预计下车时间；天天打卡多半跟上次一样，先带出上次填的(预计下车已经过了的不带)
+function mainSubAddBoxHtml(oid, key, placeholder, list) {
+  const last = (list || []).reduce((m, e) => e.process && (!m || e.t > m.t) ? e : m, null) || {};
   return `<div class="addbox" id="add-${key}">
-    <label class="field"><span>生产工序</span><input class="in" id="proc-${key}" placeholder="例：车缝、锁边"></label>
-    <label class="field"><span>车工人数</span><input class="in" type="number" id="workers-${key}" placeholder="例：12"></label>
-    <label class="field"><span>预计下车时间</span>${dateFieldHtml("est-" + key, "")}</label>
+    <div class="punch3">
+    <label class="field"><span>生产工序</span><input class="in" id="proc-${key}" placeholder="例：车缝、锁边" value="${esc(last.process || "")}"></label>
+    <label class="field"><span>车工人数</span><input class="in" type="number" inputmode="numeric" id="workers-${key}" placeholder="例：12" value="${esc(last.workers || "")}"></label>
+    <label class="field"><span>预计下车时间</span>${dateFieldHtml("est-" + key, last.estDone >= todayStr() ? last.estDone : "")}</label></div>
+    ${last.process ? `<div class="punch-hint">已带出上次填的，有变化的改一下</div>` : ""}
     <textarea class="in" id="txt-${key}" placeholder="${esc(placeholder)}" style="margin-top:8px"></textarea>
     ${photoPicker("log:" + key)}
     <div style="margin-top:8px"><button class="btn mini" onclick="A.addLog('${oid}','${key}')">提交打卡</button></div></div>`;
@@ -37,14 +40,14 @@ function logFieldHtml(o, f, list, addKey, canAdd, section) {
 }
 function subCardHtml(o, s, canProdLog) {
   const key = "sub:" + s.id;
-  return `<div style="margin-top:10px;border-top:.5px solid var(--line);padding-top:10px">
+  return `<div class="fac">
     <div class="lf-head fac-head">
       <span class="fac-kind">加工点</span><span class="tag hl">${esc(s.name)}</span>
       ${canProdLog || isAdmin() ? `<span class="act-row">${canProdLog ? `<button type="button" class="act-btn" onclick="A.renameSub('${o.id}','${s.id}')">改名</button>` : ""}${
         isAdmin() ? `<button type="button" class="act-btn" onclick="A.delSub('${o.id}','${s.id}')">删除</button>` : ""}</span>` : ""}
       ${canProdLog ? `<button class="btn mini ghost right" onclick="A.toggleAdd('${key}')">＋ 打卡</button>` : ""}
     </div>
-    ${canProdLog ? mainSubAddBoxHtml(o.id, key, "该加工点的进度情况（补充说明，选填）…") : ""}
+    ${canProdLog ? mainSubAddBoxHtml(o.id, key, "该加工点的进度情况（补充说明，选填）…", s.log) : ""}
     ${logEntriesHtml(s.log, o, key, "production")}</div>`;
 }
 
@@ -55,9 +58,12 @@ function vDetail() {
   const canEditOrd = canEditSection(o, "order");
   const canOrdLog = canAddLog(o, "order"), canProdLog = canAddLog(o, "production");
   const canInsp = canInspect(o);
-  const rowHtml = (f, value) => `<div class="row-item"><div class="row-main"><div class="row-label">${esc(f.label)}</div></div>${value}</div>`;
+  const rowHtml = (f, value) => `<div class="row-item${f.type === "textarea" ? " full" : ""}"><div class="row-main"><div class="row-label">${esc(f.label)}</div></div>${value}</div>`;
   // 单子自己的季节没填过(老单)就显示所在季节
-  const readonlyVal = f => `<div class="row-value">${esc(displayVal(o, f) || (f.k === "subSeason" ? o.season : "")) || "—"}</div>`;
+  const readonlyVal = f => {
+    const v = displayVal(o, f) || (f.k === "subSeason" ? o.season : f.k === "follower" ? "未指定" : "");
+    return `<div class="row-value${v ? "" : " none"}">${esc(f.k === "qty" || f.k === "qtyAdd" ? fmtQty(v) : v) || "—"}</div>`;
+  };
   // 款式图、货号、款式名、款式在抬头显示，这里不重复(编辑表单里照样有)
   const infoRows = s => cardFields(s, "info").filter(f => f.type !== "image" && !["styleNo", "styleName", "style"].includes(f.k))
     .map(f => rowHtml(f, readonlyVal(f))).join("");
@@ -89,55 +95,53 @@ function vDetail() {
   const latest = latestLog(o), stages = orderStages(o), now = stageNow(stages);
 
   return `<nav class="jumpbar" aria-label="跳到板块">${[["g-order", "明细"], ["g-prod", "生产"], ["g-insp", "验货"], ["g-follow", "小结"]]
-    .map(([c, t]) => `<button type="button" onclick="A.jumpTo('${c}')">${t}</button>`).join("")}</nav>
+    .map(([c, t]) => `<button type="button" data-sec="${c}" onclick="A.jumpTo('${c}')">${t}</button>`).join("")}</nav>
   <section class="group g-head">
-    <div class="card"><div class="card-pad">
-      <div style="display:flex;align-items:center;gap:14px">
-        ${orderSeasonTag(o, "flex:none;font-size:14px;padding:5px 12px")}
-        <div style="flex:1;min-width:0">
-          <div style="font-size:20px;font-weight:700;letter-spacing:-.02em">${esc(o.values.styleNo || "")}</div>
-          <div style="color:var(--ink-2);margin-top:2px">${esc([o.values.styleName, o.values.style].filter(Boolean).join(" "))}</div>
+    <div class="card"><div class="card-pad h-wrap">
+      <div class="h-id">
+        <div class="h-txt">
+          <div class="h-top"><span class="h-no">${esc(o.values.styleNo || "")}</span>${orderSeasonTag(o)}</div>
+          <div class="h-name">${esc(orderNames(o))}</div>
           ${latest ? `<div class="h-latest">最近更新：${esc(latest.fieldLabel)}${latest.text ? " · " + esc(latest.text) : ""} · <span class="num">${fmtT(latest.t)}</span></div>` : ""}
         </div>
         ${headerThumb}
       </div>
-      <div class="steps-head">进度 <b class="num">${stages.filter(s => s.done).length}/${stages.length}</b> · 当前 <b>${esc(now.name)}</b></div>
+      <div class="h-prog"><div class="steps-head">进度 <b class="num">${stages.filter(s => s.done).length}/${stages.length}</b> · 当前 <b>${esc(now.name)}</b></div>
       <ol class="steps" aria-label="进度：${esc(now.name)}">${stages.map((s, i) => {
         const st = stageState(s, i, now);
         return `<li class="step ${st}"${i === now.i ? ' aria-current="step"' : ""}><button type="button" onclick="A.jumpTo('${s.sec}')"
-          title="${st === "done" ? "已有记录" : st === "skip" ? "这步没有记录" : "还没到"}"><i></i><span>${st === "done" ? "✓ " : ""}${esc(s.label)}</span>
+          title="${st === "done" ? "已有记录" : st === "skip" ? "这步没有记录" : "还没到"}"><i></i><span>${st === "done" ? `<em>✓ </em>` : ""}${esc(s.label)}</span>
           <small class="num">${s.t ? `${new Date(s.t).getMonth() + 1}/${new Date(s.t).getDate()}` : st === "skip" ? "未记录" : ""}</small></button></li>`;
-      }).join("")}</ol>
+      }).join("")}</ol></div>
     </div></div></section>
 
   <section class="group g-order">
     <div class="group-title"><span class="cat-title">一、订单明细</span>${canEditOrd ? `<button class="btn mini ghost right" onclick="A.toggleBasic()">${editingBasic ? "取消" : "编辑"}</button>` : ""}</div>
     <div class="card">${editingBasic && canEditOrd
       ? `${editForm("order")}
-         <div class="btn-row"><button class="btn" onclick="A.saveBasic('${o.id}')">保存修改</button></div>`
-      : infoRows("order")}</div>
+         <div class="btn-row form-actions"><button class="btn" onclick="A.saveBasic('${o.id}')">保存修改</button><button class="btn ghost" onclick="A.toggleBasic()">取消</button></div>`
+      : `<div class="info">${infoRows("order")}</div>`}</div>
     ${quickCard("order")}
     <div class="card" style="margin-top:14px">${cardFields("order", "log").map(f => logFieldHtml(o, f, o.logs[f.k] || [], f.k, canOrdLog, "order")).join("")}</div>
   </section>
 
   <section class="group g-prod">
-    <div class="group-title"><span class="cat-title">二、生产明细</span>${canEditOrd ? `<button class="btn mini ghost right" onclick="A.toggleFollower()">${editingFollower ? "取消" : "编辑"}</button>` : ""}
-      <span style="margin-left:8px;font-size:var(--fs-cap);color:var(--ink-2)">${o.values.follower ? `负责人 ${esc(uname(o.values.follower))}` : "未指定下厂员"}</span></div>
+    <div class="group-title"><span class="cat-title">二、生产明细</span>${canEditOrd ? `<button class="btn mini ghost right" onclick="A.toggleFollower()">${editingFollower ? "取消" : "编辑"}</button>` : ""}</div>
     <div class="card">${editingFollower && canEditOrd
-      ? `${editForm("production")}<div class="btn-row"><button class="btn" onclick="A.saveBasic('${o.id}')">保存修改</button></div>`
-      : infoRows("production")}</div>
+      ? `${editForm("production")}<div class="btn-row form-actions"><button class="btn" onclick="A.saveBasic('${o.id}')">保存修改</button><button class="btn ghost" onclick="A.toggleFollower()">取消</button></div>`
+      : `<div class="info">${infoRows("production")}</div>`}</div>
     <div class="card" style="margin-top:14px">
       ${cardFields("production", "log").filter(f => f.k === "cutting").map(f => logFieldHtml(o, f, o.logs[f.k] || [], f.k, canProdLog, "production")).join("")}
       <div class="prodgroup-title"><span><span class="lf-dot"></span>生产进度</span></div>
       <div class="logfield" style="padding-top:0">
-        <div style="margin-top:10px;border-top:.5px solid var(--line);padding-top:10px">
+        <div class="fac">
           <div class="lf-head fac-head"><span class="fac-kind">本厂</span>
             <span class="tag hl">${esc(o.values.factory) || "未指定"}</span>
             ${canProdLog ? `<button class="btn mini ghost right" onclick="A.toggleAdd('mainLog')">＋ 打卡</button>` : ""}</div>
-          ${canProdLog ? mainSubAddBoxHtml(o.id, "mainLog", "本厂生产进度（补充说明，选填）…") : ""}
+          ${canProdLog ? mainSubAddBoxHtml(o.id, "mainLog", "本厂生产进度（补充说明，选填）…", o.mainLog) : ""}
           ${logEntriesHtml(o.mainLog, o, "mainLog", "production")}</div>
         ${(o.subs || []).map(s => subCardHtml(o, s, canProdLog)).join("")}
-        ${canProdLog ? `<div style="margin-top:10px;border-top:.5px solid var(--line);padding-top:10px">
+        ${canProdLog ? `<div class="fac">
           <button class="btn mini ghost" onclick="A.addSubPrompt('${o.id}')">＋ 添加加工点</button></div>` : ""}
       </div>
       ${cardFields("production", "log").filter(f => f.k !== "cutting").map(f => logFieldHtml(o, f, o.logs[f.k] || [], f.k, canProdLog, "production")).join("")}
@@ -174,6 +178,23 @@ function vDetail() {
     <button class="btn danger ghost block" onclick="A.delOrder('${o.id}')">删除此订单</button></div></section>` : ""}`;
 }
 
+// 编辑表单里真正改过的字段；单子的季节没填过时表单里预填的是所在季节，没改也不算改
+function changedValues(o) {
+  const values = {}; A.collectScalars("order", values); A.collectScalars("production", values);
+  Object.keys(values).forEach(k => { if (normVal(values[k]) === normVal(o.values[k]) || (k === "subSeason" && !o.values[k] && values[k] === o.season)) delete values[k]; });
+  return values;
+}
+// 手机跳转条：滚到哪个板块，哪个就标蓝
+function spyJump() {
+  const bar = document.querySelector(".jumpbar"); if (!bar || !bar.offsetHeight) return;
+  const line = bar.getBoundingClientRect().bottom + 40, bs = [...bar.children];
+  const atEnd = window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+  let cur = atEnd ? bs.length - 1 : 0;
+  if (!atEnd) bs.forEach((b, i) => { const el = document.querySelector(".page > ." + b.dataset.sec); if (el && el.getBoundingClientRect().top <= line) cur = i; });
+  bs.forEach((b, i) => i === cur ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current"));
+}
+window.addEventListener("scroll", spyJump, { passive: true });
+
 Object.assign(A, {
   // 单独一栏里改了就存；填后锁定的字段头一次填要先确认，取消就恢复原样
   quickSet(oid, key) {
@@ -209,14 +230,21 @@ Object.assign(A, {
       () => run(() => api("PATCH", "/orders/" + oid, { values: { [key]: "" } }), `${f.label}已清空`), "确认清空");
   },
 
-  toggleBasic() {
+  // 开关任何一张编辑表单都会重画整页，另一张里改了没存的也会没掉，所以先问
+  toggleBasic(sure) {
+    if (!sure && hasDraft()) return askDrop(() => A.toggleBasic(true));
     editingBasic = !editingBasic;
     resetPhotoPending();
     if (editingBasic) { const o = state.orders.find(x => x.id === route.id); photoDraft = { img: normalizePhotos(o && o.values.img) }; }
     else photoDraft = {};
     render();
   },
-  toggleFollower() {
+  toggleFollower(sure) {
+    if (!sure && hasDraft()) return askDrop(() => A.toggleFollower(true));
+    if (sure) {  // 选了不保存，打卡框里加的照片也一起丢掉
+      const o = state.orders.find(x => x.id === route.id);
+      resetPhotoPending(); photoDraft = editingBasic ? { img: normalizePhotos(o && o.values.img) } : {};
+    }
     editingFollower = !editingFollower;
     render();
   },
@@ -224,9 +252,7 @@ Object.assign(A, {
   async saveBasic(oid) {
     if (photosBlocked("img")) return;
     const o = state.orders.find(x => x.id === oid); if (!o) return;
-    const values = {}; A.collectScalars("order", values); A.collectScalars("production", values);
-    // 单子的季节没填过时表单里预填的是所在季节，没改也不算改
-    Object.keys(values).forEach(k => { if (normVal(values[k]) === normVal(o.values[k]) || (k === "subSeason" && !o.values[k] && values[k] === o.season)) delete values[k]; });
+    const values = changedValues(o);
     const season = ($("nf-season") || {}).value || "", body = { values };
     if (season && season !== o.season) body.season = season;
     const close = r => { editingBasic = false; editingFollower = false; photoDraft = {}; return r; };
@@ -235,10 +261,18 @@ Object.assign(A, {
   },
   delOrder(oid) {
     confirmDanger("删除此订单？", "删除后不可恢复，订单下的全部打卡记录一并删除。",
-      () => run(() => api("DELETE", "/orders/" + oid).then(() => go("orders")), "订单已删除"));
+      () => run(() => api("DELETE", "/orders/" + oid).then(() => { go("orders", null, "force"); }), "订单已删除"));
   },
 
-  toggleAdd(key) { const b = $("add-" + key); if (b) b.classList.toggle("show"); },
+  toggleAdd(key) {
+    const b = $("add-" + key); if (!b) return;
+    const open = b.classList.toggle("show"), btn = document.querySelector(`[onclick="A.toggleAdd('${key}')"]`);
+    if (btn) { btn.dataset.t = btn.dataset.t || btn.textContent; btn.textContent = open ? "收起" : btn.dataset.t; btn.setAttribute("aria-expanded", open); }
+    if (!open) { if (b.contains(document.activeElement)) document.activeElement.blur(); return; }
+    // 电脑上直接能打字；手机上不自动弹键盘(常常只拍照)，只把填写框滚进屏幕
+    if (isDesk()) { const f = b.querySelector("input:not([type=file]):not([type=date]),textarea"); if (f) f.focus(); }
+    else if (b.scrollIntoView) b.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+  },
   async addLog(oid, key) {
     if (photosBlocked("log:" + key)) return;
     const el = $("txt-" + key), text = ((el && el.value) || "").trim();
@@ -251,7 +285,7 @@ Object.assign(A, {
       if (!process.trim() || !workers.trim() || !estDone) return toast("请填写生产工序、车工人数、预计下车时间");
       Object.assign(body, { process: process.trim(), workers: workers.trim(), estDone });
     } else if (!text && !photos.length) return toast("请填写打卡内容或加照片");
-    await run(() => api("POST", `/orders/${oid}/logs`, body).then(r => { delete photoDraft["log:" + key]; return r; }), "打卡成功");
+    await once("log", () => run(() => api("POST", `/orders/${oid}/logs`, body).then(r => { delete photoDraft["log:" + key]; return r; }), "打卡成功"));
   },
   // 改打卡：文字、照片(可增删)，本厂/加工点另有工序、人数、预计下车时间
   editLog(oid, key, eid) {
@@ -304,7 +338,7 @@ Object.assign(A, {
     const text = ($("txt-follow").value || "").trim();
     const photos = photoDraft.follow || [];
     if (!text && !photos.length) return toast("请填写内容或加照片");
-    await run(() => api("POST", `/orders/${oid}/follow`, { text, photos }).then(r => { delete photoDraft.follow; return r; }), "已添加");
+    await once("follow", () => run(() => api("POST", `/orders/${oid}/follow`, { text, photos }).then(r => { delete photoDraft.follow; return r; }), "已添加"));
   },
   // 跳到板块：停在吸顶的标题栏和跳转条下面
   jumpTo(cls) {
