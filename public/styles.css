@@ -768,11 +768,13 @@ html.lb-open,html.lb-open body{overflow:hidden}
 
 @media(min-width:1024px){
   :root{--side-w:236px;--dh-h:60px;--dh-w:290px;--list-w:0px}
+  /* 关掉触控板拉过头的回弹：侧栏和右上角是 fixed、标题栏是 sticky，一回弹就错位 */
+  html{overscroll-behavior-y:none}
 
   /* 侧边栏 */
   .dsidebar{display:flex;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:var(--side-w);
     background:var(--card);border-right:1px solid var(--line);z-index:50}
-  .ds-brand{display:flex;align-items:center;gap:10px;padding:15px 18px;border-bottom:1px solid var(--line)}
+  .ds-brand{display:flex;align-items:center;gap:10px;flex:none;height:calc(var(--dh-h) + 1px);padding:0 18px;border-bottom:1px solid var(--line)}
   .ds-logo{width:34px;height:34px;border-radius:var(--radius-sm);overflow:hidden;flex:none}
   .ds-logo svg{width:100%;height:100%;display:block}
   .ds-brand-txt{min-width:0}
@@ -793,9 +795,9 @@ html.lb-open,html.lb-open body{overflow:hidden}
   .ds-ic svg{width:19px;height:19px;display:block}
   .ds-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-  /* 顶部条：铃铛和账号浮在右上角，跟左边的标题/搜索/筛选(.navbar)拼成一行，省出一整行高度给列表 */
+  /* 顶部条：铃铛和账号浮在右上角，跟左边的标题/搜索/筛选(.navbar)拼成一行，省出一整行高度给列表；底线只由 .navbar 画 */
   .dheader{display:flex;align-items:center;justify-content:flex-end;position:fixed;top:0;right:0;z-index:52;width:var(--dh-w);
-    height:calc(var(--dh-h) + 1px);padding:0 24px 0 12px;background:var(--card)}
+    height:var(--dh-h);padding:0 24px 0 12px;background:var(--card)}
   .dh-search{position:relative;display:flex;align-items:center;flex:1;max-width:420px;margin:0}
   .dh-sic{position:absolute;left:11px;width:17px;height:17px;color:var(--ink-2);display:flex;pointer-events:none}
   .dh-sic svg{width:17px;height:17px}
@@ -1006,7 +1008,7 @@ html.lb-open,html.lb-open body{overflow:hidden}
 @media(min-width:1024px) and (max-width:1499px){
   .navbar-in{flex-wrap:wrap}
   .navbar-in:has(.nav-filters){padding-bottom:10px}
-  .navbar-in:has(.nav-filters) > *{margin-top:10px}
+  .navbar-in:has(.nav-filters) > *{margin-top:8px}
   .nav-filters{order:3;flex-basis:100%;margin-left:0}
 }
 /* 表格能整个放下时，表头跟着吸顶 */
@@ -1043,7 +1045,6 @@ html.lb-open,html.lb-open body{overflow:hidden}
   .badge,.imp-no,.lf-dot,.n-dot{border-radius:99px}
 
   .avatar{background:var(--bg);color:var(--ink-2);box-shadow:inset 0 0 0 1px var(--line);font-weight:600}
-  .dheader{backdrop-filter:none;-webkit-backdrop-filter:none;border-bottom:1px solid var(--line)}
   /* 卡片、统计块：1px 描边代替投影，悬停只变边框色，不上浮 */
   .card:not(.olist),.dstat,.olist .ocard,.olist .empty{box-shadow:0 0 0 1px var(--line)}
   .dstat:hover,.olist .ocard:hover{transform:none;box-shadow:0 0 0 1px var(--line-2)}
